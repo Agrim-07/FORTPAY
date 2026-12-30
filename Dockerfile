@@ -10,7 +10,7 @@ RUN mvn -B -q dependency:go-offline          # cached layer: re-runs only when p
 COPY src ./src
 RUN mvn -B -q package -DskipTests              # tests run in CI / on your machine, not inside the image build
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 # Part 2 (found by Trivy's image scan): the base image lags behind Alpine's security fixes (19 HIGH CVEs in
 # busybox, sqlite, ... on 28 Dec 2026, all already fixed upstream). Upgrading installed packages at build time
 # picks up those fixes; the release workflow's Trivy gate fails the build if a fixable HIGH/CRITICAL remains.
