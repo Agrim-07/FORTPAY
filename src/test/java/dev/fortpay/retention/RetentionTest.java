@@ -60,6 +60,7 @@ class RetentionTest extends IntegrationTest {
     }
 
     private void insertAudit(String detail, String atExpression) {
+        // nosemgrep: fortpay-sql-built-from-variables - atExpression is always a constant from this test, never user input
         jdbc.sql("INSERT INTO audit_events (at, event, detail) VALUES (" + atExpression + ", 'TEST_ROW', :d)")
                 .param("d", detail).update();
     }

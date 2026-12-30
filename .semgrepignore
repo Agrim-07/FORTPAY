@@ -2,3 +2,5 @@
 # The rule examples deliberately contain bad code:
 semgrep-rules/
 target/
+# The deliberately insecure AWS example (its mistakes are listed in infra/README.md):
+infra/terraform/insecure/
