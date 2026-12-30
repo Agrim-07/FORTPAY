@@ -1,0 +1,32 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 3: a forged token and a customer at the ops API (ISSUE-011)
+actor "Scanner\n198.51.100.x" as X
+actor "Logged-in\ncustomer" as C
+participant "BearerTokenAuthentication\nFilter" as F
+participant "NimbusJwtDecoder\n(+ validators)" as D
+participant "AuditingEntryPoint\n.commence" as EP
+participant "AuthorizationFilter\n(SecurityConfig rules)" as AZ
+participant "AuditingAccessDenied\nHandler.handle" as AD
+participant "AuditLog\n.signal" as L
+participant "logs/audit.json" as FILE
+X -> F : GET /api/wallet\nAuthorization: Bearer eyJ...forged7
+F -> D : decode(token)
+D --> F : JwtException (bad signature)
+F -> EP : commence(req, res, InvalidBearerTokenException)
+EP -> L : signal(TOKEN_REJECTED, null, ip,\n"reason=invalid_token detail=... path=/api/wallet")
+L -> L : logOnly()? yes (no table row)\nclean(detail)
+L -> FILE : JSON line (never the token)
+EP --> X : 401 + WWW-Authenticate: Bearer error="invalid_token"
+note over X, FILE : 30 such lines from one IP in 1 minute = rule "burst of rejected access tokens"
+C -> F : GET /api/ops/audit (valid token, role CUSTOMER)
+F -> D : decode: OK -> JwtAuthenticationToken [ROLE_CUSTOMER]
+F -> AZ : GET /api/ops/** needs SUPPORT or ADMIN + totp
+AZ -> AD : AccessDeniedException
+AD -> L : signal(ACCESS_DENIED, customerId, ip, "GET /api/ops/audit")
+L -> FILE : JSON line
+AD --> C : 403 (Bearer error="insufficient_scope")
+note over C, FILE : every ACCESS_DENIED line = rule "customer probing the ops API"
+@enduml

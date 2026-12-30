@@ -1,0 +1,47 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 2: a Rs 3,000 first payment to a shop is held, then released with an authenticator code
+actor "Owner's app\n(authenticator on 25 h)" as U
+participant "TransferService" as S
+participant "IdempotencyService" as I
+participant "FraudScreen" as FS
+participant "FraudEngine\n(rules only)" as E
+participant "StepUpVerifier" as V
+participant "TotpVerifier\n(part 1)" as T
+participant "AuditLog" as AU
+database PostgreSQL as DB
+== try 1: no code ==
+U -> S : POST /api/transfers Rs 3,000, key K, X-Device-Id
+S -> I : findFinished(K): empty
+S -> FS : (via TransferAdmission) screen(attempt, null)
+FS -> E : decide: new_recipient (Rs 2,000+, never paid) -> CHALLENGE
+FS -> V : verify(user, null)
+V -> DB : totp_enabled AND totp_enabled_at <= now - 24 h? yes
+V --> FS : CODE_NEEDED
+FS -> AU : FRAUD_CHALLENGED "score=none reasons=new_recipient amount=300000 to=..."
+FS --> U : 403 step_up_required (no rule name, no score)
+== try 2: wrong code ==
+U -> FS : same request + X-Step-Up-Code: 000000
+FS -> V : verify(user, "000000")
+V -> T : verifyAndClaim (own short transaction)
+T --> V : false
+FS -> AU : STEP_UP_FAILED
+FS --> U : 403 step_up_failed
+== try 3: right code ==
+U -> FS : same request + X-Step-Up-Code: <current code>
+FS -> V : verify
+V -> T : verifyAndClaim: constant-time compare,\nclaim the time step (no reuse)
+T -> DB : UPDATE users SET totp_last_step = ...
+T --> V : true
+V --> FS : PASSED
+FS -> AU : STEP_UP_PASSED
+FS --> S : returns
+S -> DB : one transaction: move money, remember device, store answer under K
+S --> U : 201
+== a network retry of try 3 ==
+U -> S : same request, key K, no code
+S -> I : findFinished(K): stored 201
+S --> U : 201 + Idempotent-Replayed: true (no second code, no fraud check)
+@enduml

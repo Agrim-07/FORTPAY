@@ -1,0 +1,290 @@
+# ======================================================================================
+# openapi.yaml: a machine-readable list of FortPay's endpoints (OpenAPI 3).
+# Module 3 uses it to tell OWASP ZAP what to attack (scripts/dast-scan.sh); Module 4 will reuse it in Burp.
+# Written by hand from the controllers; check it against docs/api-requests.http when endpoints change.
+# ======================================================================================
+openapi: 3.0.3
+info:
+  title: FortPay API
+  version: 0.8.0
+  description: Security-first wallet (learning project). Test mode only.
+servers:
+  - url: http://localhost:8080
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Email:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string, format: email, example: asha@example.com}
+    Register:
+      type: object
+      required: [email, displayName]
+      properties:
+        email: {type: string, format: email, example: asha@example.com}
+        displayName: {type: string, example: Asha}
+    VerifyCode:
+      type: object
+      required: [email, code]
+      properties:
+        email: {type: string, format: email, example: asha@example.com}
+        code: {type: string, example: "123456"}
+    MfaVerify:
+      type: object
+      required: [mfaToken, code]
+      properties:
+        mfaToken: {type: string, example: abc}
+        code: {type: string, example: "123456"}
+    RefreshToken:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: {type: string, example: abc}
+    Transfer:
+      type: object
+      required: [toEmail, amountPaise]
+      properties:
+        toEmail: {type: string, format: email, example: ravi@example.com}
+        amountPaise: {type: integer, format: int64, example: 1000}
+        note: {type: string, example: lunch}
+    Refund:
+      type: object
+      required: [amountPaise]
+      properties:
+        amountPaise: {type: integer, format: int64, example: 500}
+    TopUp:
+      type: object
+      required: [amountPaise]
+      properties:
+        amountPaise: {type: integer, format: int64, example: 50000}
+        cardId: {type: string, format: uuid, description: "part 8, optional: pay with this saved card instead of the gateway's page"}
+    SaveCard:
+      type: object
+      required: [paymentMethod]
+      properties:
+        paymentMethod: {type: string, pattern: "^pm_[A-Za-z0-9_]{3,100}$", description: "the gateway's card token from its own card form; never card details", example: pm_card_visa}
+    SavedCard:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        brand: {type: string, example: visa}
+        last4: {type: string, example: "4242"}
+        expMonth: {type: integer}
+        expYear: {type: integer}
+        createdAt: {type: string, format: date-time}
+    CloseAccount:
+      type: object
+      required: [confirmEmail]
+      properties:
+        confirmEmail: {type: string, format: email, description: "your account's email, typed again"}
+    Question:
+      type: object
+      required: [question]
+      properties:
+        question: {type: string, maxLength: 4000, description: "part 7: over 1,000 characters is refused by the guardrails", example: "Who paid me last week?"}
+    Draft:
+      type: object
+      description: "part 7: a payment the assistant prepared; nothing moves until you confirm it"
+      properties:
+        id: {type: string, format: uuid}
+        userId: {type: string, format: uuid, description: "always you"}
+        toEmail: {type: string, format: email}
+        amountPaise: {type: integer, format: int64}
+        note: {type: string}
+        status: {type: string, enum: [PENDING, CONFIRMED, CANCELLED]}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+    AssistantReply:
+      type: object
+      properties:
+        answer: {type: string}
+        drafts: {type: array, items: {$ref: "#/components/schemas/Draft"}}
+        refused: {type: boolean, description: "the guardrails stopped the question or the answer"}
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, example: key-0123456789}
+paths:
+  /api/auth/register:
+    post:
+      summary: Create an account and email a code (same answer whether or not the email exists)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Register"}}}}
+      responses: {"202": {description: accepted}, "429": {description: "rate limited (20 a minute per IP, part 3)"}}
+  /api/auth/otp/request:
+    post:
+      summary: Email a new login code
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Email"}}}}
+      responses: {"202": {description: accepted}, "429": {description: "rate limited (20 a minute per IP, part 3)"}}
+  /api/auth/otp/verify:
+    post:
+      summary: Exchange an emailed code for tokens
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VerifyCode"}}}}
+      responses: {"200": {description: tokens or MFA required}, "401": {description: wrong or expired code}, "429": {description: "rate limited (20 a minute per IP, part 3)"}}
+  /api/auth/mfa/verify:
+    post:
+      summary: Second step with an authenticator-app code
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MfaVerify"}}}}
+      responses: {"200": {description: tokens}, "401": {description: wrong code}, "429": {description: "rate limited (20 a minute per IP, part 3)"}}
+  /api/auth/token/refresh:
+    post:
+      summary: Rotate a refresh token
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RefreshToken"}}}}
+      responses: {"200": {description: new tokens}, "401": {description: invalid}, "429": {description: "rate limited (20 a minute per IP, part 3)"}}
+  /api/auth/logout:
+    post:
+      summary: Revoke the refresh-token family
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RefreshToken"}}}}
+      responses: {"204": {description: logged out}, "429": {description: "rate limited (20 a minute per IP, part 3)"}}
+  /api/me:
+    get:
+      summary: Your profile
+      security: [{bearer: []}]
+      responses: {"200": {description: profile}, "401": {description: no token}}
+  /api/wallet:
+    get:
+      summary: Balance and recent activity
+      security: [{bearer: []}]
+      responses: {"200": {description: wallet}, "401": {description: no token}}
+  /api/transfers:
+    post:
+      summary: "Send money (part 8: a card number anywhere in the body is refused with 400 card_number_not_allowed)"
+      security: [{bearer: []}]
+      parameters:
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+        - {name: X-Device-Id, in: header, required: false, description: "part 5: the app's id for this device (stored hashed; a missing id counts as a new device)", schema: {type: string, maxLength: 100}}
+        - {name: X-Step-Up-Code, in: header, required: false, description: "part 5: authenticator code that releases a held transfer (authenticator set up 24h+ ago)", schema: {type: string, pattern: "^[0-9]{6}$"}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Transfer"}}}}
+      responses: {"201": {description: sent}, "401": {description: no token}, "403": {description: "part 5 fraud engine: step_up_required (send X-Step-Up-Code), step_up_failed, authenticator_required (no authenticator old enough) or transfer_blocked; account_frozen (part 4)"}, "429": {description: "rate limited (30 money requests a minute per user), too many unpaid top-ups, or too many unknown recipients (part 3)"}}
+  /api/transfers/{transferId}/refunds:
+    post:
+      summary: Refund a received transfer
+      security: [{bearer: []}]
+      parameters:
+        - {$ref: "#/components/parameters/IdempotencyKey"}
+        - {name: transferId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Refund"}}}}
+      responses: {"201": {description: refunded}, "401": {description: no token}, "429": {description: "rate limited (30 money requests a minute per user), too many unpaid top-ups, or too many unknown recipients (part 3)"}}
+  /api/topups:
+    post:
+      summary: Start adding money (opens a gateway order)
+      security: [{bearer: []}]
+      parameters: [{$ref: "#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TopUp"}}}}
+      responses: {"201": {description: payment intent}, "401": {description: no token}, "502": {description: gateway down}, "429": {description: "rate limited (30 money requests a minute per user), too many unpaid top-ups, or too many unknown recipients (part 3)"}}
+  /api/topups/{topUpId}:
+    get:
+      summary: Check a top-up
+      security: [{bearer: []}]
+      parameters: [{name: topUpId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses: {"200": {description: payment intent}, "401": {description: no token}}
+  /api/webhooks/gateway:
+    post:
+      summary: Fake-gateway webhook (HMAC-signed with X-FortPay-Signature)
+      requestBody: {required: true, content: {application/json: {schema: {type: object}}}}
+      responses: {"200": {description: processed}, "401": {description: bad signature}, "413": {description: "body over 64 KB (part 3)"}, "429": {description: "rate limited (120 a minute per IP, part 3)"}}
+  /api/ops/users:
+    get:
+      summary: "Part 4: look an account up (SUPPORT or ADMIN, session opened with an authenticator code)"
+      security: [{bearer: []}]
+      parameters: [{name: email, in: query, required: true, schema: {type: string, format: email}}]
+      responses: {"200": {description: "id, email, role, totpEnabled, frozenAt, frozenReason"}, "403": {description: "wrong role or no authenticator in this session"}, "404": {description: no such account}}
+  /api/ops/audit:
+    get:
+      summary: "Part 4: audit trail, newest first (SUPPORT or ADMIN + authenticator)"
+      security: [{bearer: []}]
+      parameters:
+        - {name: userId, in: query, required: false, schema: {type: string, format: uuid}}
+        - {name: since, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1}}
+      responses: {"200": {description: "events: id, at, userId, event, ip, detail"}, "403": {description: "wrong role or no authenticator"}}
+  /api/ops/users/{userId}/freeze:
+    post:
+      summary: "Part 4: freeze an account: ends its sessions, blocks login and money (ADMIN + authenticator)"
+      security: [{bearer: []}]
+      parameters: [{name: userId, in: path, required: true, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [reason], properties: {reason: {type: string, maxLength: 200}}}}}}
+      responses: {"200": {description: account summary}, "403": {description: "not ADMIN, no authenticator, or your own account"}}
+  /api/ops/users/{userId}/unfreeze:
+    post:
+      summary: "Part 4: lift a freeze (ADMIN + authenticator)"
+      security: [{bearer: []}]
+      parameters: [{name: userId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses: {"200": {description: account summary}, "403": {description: "not ADMIN or no authenticator"}}
+  /api/ops/users/{userId}/sessions/revoke:
+    post:
+      summary: "Part 4: log a user out everywhere (ADMIN + authenticator)"
+      security: [{bearer: []}]
+      parameters: [{name: userId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses: {"200": {description: "userId, tokensRevoked"}, "403": {description: "not ADMIN or no authenticator"}}
+  /api/ops/users/{userId}/role:
+    put:
+      summary: "Part 4: change a role; ends the user's sessions and raises an alert (ADMIN + authenticator)"
+      security: [{bearer: []}]
+      parameters: [{name: userId, in: path, required: true, schema: {type: string, format: uuid}}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [role], properties: {role: {type: string, enum: [CUSTOMER, SUPPORT, ADMIN]}}}}}}
+      responses: {"200": {description: account summary}, "403": {description: "not ADMIN, no authenticator, or your own account"}}
+  /api/cards:
+    post:
+      summary: "Part 8: save a card token from the gateway (FortPay never sees the card number)"
+      security: [{bearer: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/SaveCard"}}}}
+      responses: {"201": {description: saved, content: {application/json: {schema: {$ref: "#/components/schemas/SavedCard"}}}}, "400": {description: "card_token_invalid, card_token_unknown, saved_cards_not_supported (Razorpay) or card_number_not_allowed"}, "409": {description: "too_many_cards (5)"}}
+    get:
+      summary: "Part 8: your saved cards (brand, last 4, expiry)"
+      security: [{bearer: []}]
+      responses: {"200": {description: cards, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/SavedCard"}}}}}}
+  /api/cards/{cardId}:
+    delete:
+      summary: "Part 8: remove a saved card"
+      security: [{bearer: []}]
+      parameters: [{name: cardId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses: {"204": {description: removed}, "404": {description: "no saved card of yours with that id"}}
+  /api/me/export:
+    get:
+      summary: "Part 8 (DPDP Act s.11): everything FortPay holds about you"
+      security: [{bearer: []}]
+      responses: {"200": {description: "profile, balance, transactions, top-ups, saved cards, drafts, devices, audit trail, retention note"}}
+  /api/me/close:
+    post:
+      summary: "Part 8 (DPDP Act s.12): close your account; your personal data is wiped, payments are kept as the law requires"
+      security: [{bearer: []}]
+      parameters: [{name: X-Step-Up-Code, in: header, required: false, description: "your authenticator code, if you use one", schema: {type: string, pattern: "^[0-9]{6}$"}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CloseAccount"}}}}
+      responses: {"204": {description: closed}, "400": {description: confirmation_mismatch}, "403": {description: authenticator_required}, "409": {description: "balance_not_zero or topups_pending"}}
+  /api/assistant/chat:
+    post:
+      summary: "Part 7: ask the support assistant about your own payments (it can prepare drafts, never send)"
+      security: [{bearer: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/Question"}}}}
+      responses: {"200": {description: answer, content: {application/json: {schema: {$ref: "#/components/schemas/AssistantReply"}}}}, "401": {description: no token}, "404": {description: "assistant switched off (fortpay.assistant.enabled=false)"}}
+  /api/assistant/drafts:
+    get:
+      summary: "Part 7: your pending payment drafts"
+      security: [{bearer: []}]
+      responses: {"200": {description: drafts, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Draft"}}}}}, "401": {description: no token}}
+  /api/assistant/drafts/{draftId}/confirm:
+    post:
+      summary: "Part 7: send a draft: a normal transfer with the same checks and answers as POST /api/transfers (no Idempotency-Key: the draft id is the key, so one draft is at most one transfer)"
+      security: [{bearer: []}]
+      parameters:
+        - {name: draftId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: X-Device-Id, in: header, required: false, schema: {type: string, maxLength: 100}}
+        - {name: X-Step-Up-Code, in: header, required: false, schema: {type: string, pattern: "^[0-9]{6}$"}}
+      responses: {"201": {description: sent}, "403": {description: "same fraud-engine answers as POST /api/transfers"}, "404": {description: "no such pending draft of yours (or it expired)"}, "429": {description: "rate limited (money limit)"}}
+  /api/assistant/drafts/{draftId}/cancel:
+    post:
+      summary: "Part 7: drop a draft"
+      security: [{bearer: []}]
+      parameters: [{name: draftId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses: {"204": {description: cancelled}, "404": {description: "no such pending draft of yours"}}
+  /actuator/health:
+    get:
+      summary: Health check
+      responses: {"200": {description: up}}

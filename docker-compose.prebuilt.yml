@@ -1,0 +1,8 @@
+# Override: build the app image from a jar built outside Docker (see Dockerfile.prebuilt).
+#   mvn -DskipTests package
+#   docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up --build
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.prebuilt

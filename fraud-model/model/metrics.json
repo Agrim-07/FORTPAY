@@ -1,0 +1,53 @@
+{
+  "model_version": "fortpay-fraud-hgb-2",
+  "data": {
+    "transfers": 120000,
+    "fraud_share": 0.03,
+    "seed": 7,
+    "test_size": 24000,
+    "test_fraud": 699,
+    "synthetic": true
+  },
+  "gradient_boosting": {
+    "roc_auc": 0.9987,
+    "pr_auc": 0.9715,
+    "challenge": {
+      "threshold": 0.5,
+      "recall": 0.866,
+      "precision": 0.959,
+      "false_positive_rate": 0.0011
+    },
+    "block": {
+      "threshold": 0.85,
+      "recall": 0.78,
+      "precision": 0.996,
+      "false_positive_rate": 0.0001
+    },
+    "recall_by_pattern_at_challenge": {
+      "takeover": 0.835,
+      "velocity": 0.793,
+      "scam": 0.963
+    }
+  },
+  "logistic_regression_baseline": {
+    "roc_auc": 0.9929,
+    "pr_auc": 0.8784,
+    "challenge": {
+      "threshold": 0.5,
+      "recall": 0.711,
+      "precision": 0.852,
+      "false_positive_rate": 0.0037
+    },
+    "block": {
+      "threshold": 0.85,
+      "recall": 0.542,
+      "precision": 0.969,
+      "false_positive_rate": 0.0005
+    },
+    "recall_by_pattern_at_challenge": {
+      "takeover": 0.603,
+      "velocity": 0.677,
+      "scam": 0.85
+    }
+  }
+}

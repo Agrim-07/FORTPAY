@@ -1,0 +1,26 @@
+title: FortPay forged payment webhooks
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a14
+status: test
+description: >
+  5 or more webhooks with bad signatures from one IP within 5 minutes: someone is trying to fake "payment succeeded"
+  messages to get free wallet money. The signature check refuses them; if they ever start passing, the webhook secret
+  has leaked (playbook PB-02).
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1565/002/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_webhook_signature_invalid
+  group-by:
+    - source.ip
+  timespan: 5m
+  condition:
+    gte: 5
+falsepositives:
+  - The webhook secret was rotated at the gateway but not yet in FortPay (every real webhook fails until it is)
+level: high
+tags:
+  - attack.impact
+  - attack.t1565.002

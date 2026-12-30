@@ -1,0 +1,4 @@
+# Trivy ignore list (Module 3). One vulnerability id per line, ONLY after triage, each with:
+#   who decided, when, why it doesn't affect FortPay, and when to look again. Example:
+# CVE-2099-12345    # 2027-01-05 Agrim: only affects the XML parser's DTD feature, which FortPay never enables; re-check 2027-02-05
+# (empty on 28 Dec 2026: the SBOM scan found 0 known vulnerabilities)

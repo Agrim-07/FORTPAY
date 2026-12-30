@@ -1,0 +1,41 @@
+@startuml
+!include common.iuml
+title AssistantService.ask: the agent loop, and where each guard sits (green = does not depend on the model)
+start
+:POST /api/assistant/chat\n(userId from the JWT);
+#D5F5E3:guardrails.ensureWithinRate(userId)\n10 a minute per user, else 429;
+#D5F5E3:guardrails.inputRefusal(question)\nInputGuard: length, normalise, 8 patterns;
+if (refused?) then (yes)
+  :audit ASSISTANT_INPUT_REFUSED;
+  :reply REFUSED_INPUT, refused=true;
+  stop
+endif
+:conversation = [SYSTEM prompt (with canary), USER question];
+repeat
+  :model.next(conversation, toolbox.specs());
+  if (turn.wantsTool()?) then (no: an answer)
+    :answer = turn.text()\n(blank -> NO_ANSWER);
+    break
+  endif
+  :conversation += toolRequest(call);
+  #D5F5E3:guardrails.toolRefusal(call, question, calls)\nToolGate: max 3 calls, allowlist,\nargument names, provenance for draft_payment;
+  if (refused?) then (yes)
+    :audit ASSISTANT_TOOL_REFUSED;
+    if (too_many_tool_calls or loop_limit?) then (yes)
+      :answer = NO_ANSWER;
+      break
+    else (no)
+      :conversation += TOOL "Not allowed: <reason>";
+    endif
+  else (no)
+    #D5F5E3:toolbox.run(call, ToolContext(userId, ip, question))\nscoped tools; draft_payment only PREPARES;
+    :conversation += TOOL presentToolResult(...)\nUntrusted.wrap: <data source="..."> ... </data>\n(helps a real model only);
+  endif
+repeat while (calls++)
+#D5F5E3:guardrails.checkAnswer(answer)\nOutputGuard: canary/sentence leak, asks for a code -> REFUSAL;\nelse strip images, HTML, foreign links;
+if (leaked?) then (yes)
+  :audit ASSISTANT_OUTPUT_BLOCKED;
+endif
+:reply(answer, drafts made during this question, refused);
+stop
+@enduml

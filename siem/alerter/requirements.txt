@@ -1,0 +1,5 @@
+# Pinned so the alerter image is reproducible (versions checked on 29 Dec 2026).
+pysigma==2.5.0
+pysigma-backend-elasticsearch==2.3.0
+requests==2.34.2
+PyYAML==6.0.5

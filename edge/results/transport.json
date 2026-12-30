@@ -1,0 +1,14 @@
+{
+  "http_status": 301,
+  "http_redirects_to": "https://localhost:8443/actuator/health",
+  "https_status": 200,
+  "tls_1_2": true,
+  "tls_1_3": true,
+  "tls_1_1": "refused by the edge (alert protocol version)",
+  "tls_1_0": "refused by the edge (alert protocol version)",
+  "hsts": "max-age=31536000 ; includeSubDomains",
+  "server_header": null,
+  "cors_header": null,
+  "spoofed_x_forwarded_for": "198.51.100.10",
+  "ip_in_audit_log": "172.18.0.1"
+}

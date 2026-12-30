@@ -1,0 +1,82 @@
+# ======================================================================================
+# release.yml: when a version tag like v0.2.0 is pushed, build the container image, scan it, publish it to
+# GitHub Container Registry (ghcr.io), and SIGN it with cosign. Also publish two SBOMs with the release.
+# Supply-chain idea: anyone can later prove "this exact image was built by this repository's release
+# workflow, and nobody changed it" with:
+#   cosign verify ghcr.io/<owner>/fortpay@<digest> \
+#     --certificate-identity-regexp 'https://github.com/<owner>/<repo>/.github/workflows/release.yml@.*' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# Keyless signing: no private key is stored anywhere. GitHub gives the job a short-lived identity token
+# (OIDC), Sigstore's Fulcio turns it into a 10-minute certificate, and the signature is logged publicly in
+# Sigstore's Rekor transparency log.
+# ======================================================================================
+name: Release (scan, SBOM, signed image)
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write    # create the GitHub release and attach the SBOMs
+      packages: write    # push the image to ghcr.io
+      id-token: write    # get the OIDC identity token that keyless cosign signing needs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Full build and tests (a release must pass everything CI checks)
+        run: mvn -B verify
+
+      - name: Image name (registry paths must be lower-case)
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image locally
+        run: docker build -t "${{ steps.image.outputs.name }}:${GITHUB_REF_NAME}" .
+
+      - name: Gate - scan the image (OS packages + Java libraries) before publishing it
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0
+          image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          "${{ steps.image.outputs.name }}:${GITHUB_REF_NAME}"
+
+      - name: Image SBOM (everything inside the image, not just the jar)
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" anchore/syft:v1.58.0
+          "${{ steps.image.outputs.name }}:${GITHUB_REF_NAME}" -o "cyclonedx-json=/out/image.cdx.json"
+
+      - name: Log in to ghcr.io and push
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "${{ steps.image.outputs.name }}:${GITHUB_REF_NAME}"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${{ steps.image.outputs.name }}:${GITHUB_REF_NAME}")
+          echo "ref=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign the image and attach the SBOM as a signed attestation (keyless)
+        run: |
+          cosign sign --yes "${{ steps.push.outputs.ref }}"
+          cosign attest --yes --type cyclonedx --predicate image.cdx.json "${{ steps.push.outputs.ref }}"
+
+      - name: GitHub release with both SBOMs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --generate-notes
+          target/classes/META-INF/sbom/application.cdx.json image.cdx.json

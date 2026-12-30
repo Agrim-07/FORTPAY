@@ -1,0 +1,3 @@
+# siem/simulate.py only (runs on your machine, not in Docker)
+requests==2.34.2
+pyotp==2.9.0

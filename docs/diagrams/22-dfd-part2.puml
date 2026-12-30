@@ -1,0 +1,29 @@
+@startuml
+!include common.iuml
+title Part 2 data flows and trust boundaries (additions to the part 1 DFD)
+left to right direction
+skinparam rectangle {
+  BorderColor #C0392B
+}
+rectangle "TB2 FortPay host" as TB2 {
+  rectangle "P1 Auth + OtpDelivery" as P1
+  rectangle "P5 TopUpService -> gateway client" as P5
+  rectangle "P3 Webhooks /api/webhooks/{gateway}" as P3
+}
+rectangle "TB4 Email provider" as TB4 {
+  rectangle "E4 SMTP server" as E4
+}
+rectangle "TB5 Payment gateway (Razorpay / Stripe)" as TB5 {
+  rectangle "E5 Gateway API" as E5
+}
+rectangle "TB6 CI/CD (GitHub)" as TB6 {
+  rectangle "P6 GitHub Actions runners" as P6
+  rectangle "D4 ghcr.io images + SBOMs" as D4
+}
+rectangle "E6 Developer / pull-request author" as E6
+P1 --> E4 : DF11 login-code email (STARTTLS)
+P5 --> E5 : DF12 create order (TLS, secret key)
+E5 --> P3 : DF13 signed webhook
+E6 --> P6 : DF14 code + workflow changes
+P6 --> D4 : DF15 signed image (release only)
+@enduml

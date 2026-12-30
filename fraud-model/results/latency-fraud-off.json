@@ -1,0 +1,7 @@
+{
+  "label": "fraud-off",
+  "transfers": 160,
+  "p50_ms": 9.5,
+  "p95_ms": 12.6,
+  "max_ms": 52.5
+}

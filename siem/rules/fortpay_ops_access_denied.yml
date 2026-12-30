@@ -1,0 +1,24 @@
+title: FortPay customer probing the ops API
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a15
+status: test
+description: >
+  A logged-in user called an endpoint their role doesn't allow (almost always the /api/ops admin API). Normal apps
+  never call it for customers, so this is someone exploring for privilege escalation.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1068/
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: ACCESS_DENIED
+  condition: selection
+fields: [user.id, fortpay.detail, source.ip]
+falsepositives:
+  - A support person whose session was opened without the authenticator code
+level: medium
+tags:
+  - attack.privilege-escalation
+  - attack.t1068

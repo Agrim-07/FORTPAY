@@ -1,0 +1,23 @@
+# Test settings: fake keys (public, test-only) and very high rate limits so integration tests aren't throttled
+# (part 3: RateLimitBypassTest and AbuseLimitsTest start their own Spring context with real limits).
+# The database comes from Testcontainers (see TestInfrastructure), not from these settings.
+fortpay:
+  retention:
+    cron: "-"                       # part 8: no daily job in tests; RetentionTest runs it by hand
+  fraud:
+    enabled: false                  # part 5: off for the older tests; the fraud tests switch it on
+  audit:
+    file: target/audit-test.json     # part 4: AuditJsonTest reads the lines written here
+  secrets:
+    jwt-key: VEVTVC1PTkxZLWZha2Utand0LWtleS1ub3Qtc2VjcmV0IQ==
+    otp-pepper: VEVTVC1PTkxZLWZha2Utb3RwLXBlcHBlci1ub3RzZWNyZXQ=
+    totp-encryption-key: VEVTVC1PTkxZLWZha2UtdG90cC1hZXMta2V5LXVuc2FmZQ==
+    webhook-key: VEVTVC1PTkxZLWZha2Utd2ViaG9vay1rZXktdW5zYWZlIQ==
+  otp:
+    response-floor: 0ms             # timing padding off for speed; OtpTimingTest switches it on
+  limits:
+    auth-requests-per-minute: 100000
+    webhook-requests-per-minute: 100000
+    money-requests-per-minute: 100000
+    max-open-top-ups: 100000
+    unknown-recipients-per-hour: 100000   # AbuseLimitsTest sets real limits in its own context

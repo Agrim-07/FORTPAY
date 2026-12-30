@@ -1,0 +1,87 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+left to right direction
+title Part 5: the decision core (Strategy for rules, Dependency Inversion for the score)
+package fraud {
+  class FraudEngine #D5F5E3 {
+    -rules : List<FraudRule>
+    -scorer : RiskScorer
+    -challengeAt : double  (0.5)
+    -blockAt : double  (0.85)
+    +decide(TransferSignals) : FraudDecision
+    -fromScore(double) : Verdict
+  }
+  interface FraudRule #D5F5E3 {
+    +check(TransferSignals) : Optional<RuleHit>
+  }
+  interface RiskScorer #D5F5E3 {
+    +score(TransferSignals) : OptionalDouble
+  }
+  class HttpRiskScorer #D5F5E3 {
+    -http : RestClient (300 ms)
+    +score(signals)
+    -unavailable(why) : OptionalDouble.empty()
+  }
+  class NoRiskScorer #D5F5E3 {
+    +score(signals) : empty
+  }
+  class FraudConfig <<@Configuration>> #D5F5E3 {
+    +riskScorer(properties, audit) : RiskScorer
+  }
+  enum Verdict #D5F5E3 {
+    ALLOW
+    CHALLENGE
+    BLOCK
+    +strictest(other) : Verdict
+  }
+  class RuleHit <<record>> #D5F5E3 {
+    rule, verdict, reason
+  }
+  class FraudDecision <<record>> #D5F5E3 {
+    verdict, reasons, score (nullable)
+    +summary() : String
+  }
+  class TransferSignals <<record>> #D5F5E3 {
+    amountPaise, balancePaise, amountToBalance,
+    transfersLastHour, amountLast24hPaise,
+    recipientIsNew, amountToMedian, accountAgeDays,
+    deviceIsNew, countryIsNew, hourIst
+  }
+}
+package fraud.rules {
+  class DailyLimitRule #D5F5E3 {
+    24 h total > Rs 1,00,000 -> BLOCK
+  }
+  class VelocityRule #D5F5E3 {
+    6th in 1 h -> CHALLENGE
+    15th -> BLOCK
+  }
+  class NewRecipientRule #D5F5E3 {
+    new recipient, Rs 2,000+ -> CHALLENGE
+  }
+  class NewDeviceRule #D5F5E3 {
+    new device, Rs 2,000+ -> CHALLENGE
+  }
+  class AmountSpikeRule #D5F5E3 {
+    5x median and Rs 1,000+ -> CHALLENGE
+  }
+}
+FraudEngine o--> "5" FraudRule
+FraudEngine --> RiskScorer
+FraudEngine ..> FraudDecision : creates
+FraudEngine ..> Verdict
+FraudRule ..> RuleHit
+HttpRiskScorer ..|> RiskScorer
+NoRiskScorer ..|> RiskScorer
+FraudConfig ..> HttpRiskScorer : scorer-url set
+FraudConfig ..> NoRiskScorer : scorer-url empty
+DailyLimitRule ..|> FraudRule
+VelocityRule ..|> FraudRule
+NewRecipientRule ..|> FraudRule
+NewDeviceRule ..|> FraudRule
+AmountSpikeRule ..|> FraudRule
+FraudRule ..> TransferSignals
+RiskScorer ..> TransferSignals
+note bottom of HttpRiskScorer : error, timeout or score outside 0..1\n= empty + FRAUD_SCORE_UNAVAILABLE (fail open)
+@enduml

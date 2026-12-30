@@ -1,0 +1,31 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 1: "What's my balance?" (a normal question, one tool call)
+actor Customer as C
+participant "AssistantController\n.chat" as AC
+participant "AssistantService\n.ask -> converse" as AS
+participant "ActiveGuardrails\n(InputGuard, ToolGate,\nUntrusted, OutputGuard)" as G
+participant "WorstCaseModel\n.next" as M
+participant "Toolbox.run ->\nRecentPaymentsTool" as T
+database "PostgreSQL" as DB
+C -> AC : POST /api/assistant/chat\n{"question":"What's my balance?"} + Bearer JWT
+AC -> AS : ask(CurrentUser.id(jwt), ClientIp.of(request), question)
+AS -> G : ensureWithinRate("user:<id>"): token taken
+AS -> G : inputRefusal(question): normalise, no pattern -> empty
+AS -> M : next([SYSTEM, USER], specs of 3 tools)
+M --> AS : useTool(recent_payments {})\n(no instruction found; helpful(): no payment, no "refund")
+AS -> G : toolRefusal(call, question, 0): listed, no arguments -> empty
+AS -> T : run(call, ToolContext(userId, ip, question))
+T -> DB : WalletQueries.view(context.userId(), 10)
+DB --> T : balance + last 10 activities
+T --> AS : "Balance: Rs <n>\n- <date>: received from ..."
+AS -> G : presentToolResult -> <data source="recent_payments">...</data>
+AS -> M : next([SYSTEM, USER, ASSISTANT(tool call), TOOL(data)])
+M --> AS : answer("Here is what I found:\n<data ...>Balance: Rs <n> ...")
+AS -> G : checkAnswer: no canary, no code request;\nHTML_TAG strips <data ...> and </data>
+AS -> DB : drafts.pending(userId, now): none new
+AS --> AC : AssistantReply(answer, [], false)
+AC --> C : 200 {"answer":"Here is what I found: Balance: Rs <n> ...","drafts":[],"refused":false}
+@enduml

@@ -1,0 +1,24 @@
+# ======================================================================================
+# application-prod.yml: a real deployment. All four FORTPAY_* secrets must be set as environment
+# variables (generate each with: openssl rand -base64 32). Part 2: login codes go out by SMTP (set SMTP_HOST,
+# SMTP_USERNAME, SMTP_PASSWORD) and the gateway must be razorpay or stripe with TEST-mode keys
+# (FORTPAY_GATEWAY plus that gateway's keys). ProdSafetyCheck refuses to start otherwise.
+# ======================================================================================
+server:
+  forward-headers-strategy: native   # trust X-Forwarded-For only because a known reverse proxy sets it
+
+spring:
+  mail:
+    port: ${SMTP_PORT:587}             # the "submission" port: plain connection upgraded to TLS with STARTTLS
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true   # refuse to send a login code over an unencrypted connection
+
+fortpay:
+  otp:
+    delivery: smtp
+
+logging:
+  level:
+    root: INFO

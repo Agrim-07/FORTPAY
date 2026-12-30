@@ -1,0 +1,21 @@
+@startuml
+!include common.iuml
+title What happens to every HTTP request, in order
+start
+:AuthRateLimitFilter (only /api/auth/**):\nIP bucket empty? -> 429;
+:Spring Security filter chain;
+:Public path? (auth, webhook, health);
+if (public?) then (no)
+  :BearerTokenAuthenticationFilter:\ncheck JWT signature, exp, iss;
+  if (valid?) then (no)
+    :401;
+    stop
+  endif
+endif
+:DispatcherServlet picks the controller method;
+:Jackson reads JSON; @Valid checks fields;
+:Controller -> Service (@Transactional) -> Repository (SQL);
+:Security headers added (CSP, HSTS, nosniff, frame DENY);
+:GlobalExceptionHandler turns errors into small JSON;
+stop
+@enduml

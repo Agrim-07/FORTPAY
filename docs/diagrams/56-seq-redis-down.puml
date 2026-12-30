@@ -1,0 +1,40 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 2: Redis stops answering: each instance limits from its own memory, reports once, and the SIEM alerts
+actor "Client" as C
+participant "RateLimitInterceptor\n.preHandle" as I
+participant "RedisRateLimiter\n.withRedis" as RL
+participant "RedisCircuit" as CB
+participant "Redis\n(paused / down)" as R
+participant "LocalRateLimiter\n(fallback, same size)" as L
+participant "AuditLog.signal\n-> logs/audit.json" as AU
+participant "alerter\n(SIEM, part 4)" as AL
+C -> I : request 1 after the outage starts
+I -> RL : tryConsume(key)
+RL -> CB : isOpen()? no (closed)
+RL -> R : bucket operation
+R -->x RL : nothing within 200 ms\n(Bucket4j TimeoutException)
+RL -> CB : recordFailure(e)
+CB -> CB : openUntil.getAndSet(now + 10 s):\nold value was in the past = this failure opened it
+CB -> AU : RATE_STORE_UNAVAILABLE\n"store=redis fallback=local instance=<HOSTNAME>"\n(log-only event, no table row)
+RL -> L : fallbackCall.run() = fallback.tryConsume(key)
+L --> I : true (1 of 20 used, in THIS instance)
+I --> C : carry on
+C -> I : requests 2..n within 10 s
+I -> RL : tryConsume(key)
+RL -> CB : isOpen()? yes
+RL -> L : straight to the fallback\n(no Redis call, no timeout)
+L --> I : true until this instance's 20 are used, then false -> 429
+AL -> AU : rule fortpay_rate_store_down\n(event.action = RATE_STORE_UNAVAILABLE)
+AL -> AL : medium alert: "limits are per instance";\ncheck for a login burst at the same time
+... 10 s later: half open ...
+C -> I : next request
+I -> RL : tryConsume(key)
+RL -> CB : isOpen()? no (time passed)
+RL -> R : try Redis again
+R --> RL : answers
+RL -> CB : recordSuccess(): closed
+note over RL, L : Never fail OPEN (no limit) and never fail CLOSED (everyone locked out).\nMeasured, 2 instances, Redis stopped: 40 of 40 accepted = each instance's own 20.
+@enduml

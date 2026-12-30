@@ -1,0 +1,50 @@
+# ======================================================================================
+# dast.yml: Dynamic testing (DAST) - start the REAL app in Docker Compose and attack it from outside with
+# OWASP ZAP, the way a scanner on the internet would. ZAP reads docs/openapi.yaml to learn every endpoint,
+# then sends both passive checks (headers, error pages) and active attacks (injection, path tricks...).
+# Rules marked FAIL in .zap/rules.tsv break the build; everything else is reported for triage.
+# Nightly + on pull requests to main (it takes a few minutes, so not on every push).
+# ======================================================================================
+name: DAST (OWASP ZAP)
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 20 * * *"   # 20:00 UTC = 01:30 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap-api-scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build the jar
+        run: mvn -B -DskipTests package
+      - name: Start FortPay (dev profile, fake gateway, throwaway database)
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml -f docker-compose.dast.yml up -d --build --wait
+      - name: ZAP API scan
+        run: ./scripts/dast-scan.sh
+      - name: Keep the ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap-out/
+          retention-days: 14
+      - name: Stop the app
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.dast.yml down -v

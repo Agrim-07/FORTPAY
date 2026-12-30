@@ -1,0 +1,48 @@
+@startuml
+!include common.iuml
+title How FraudScreen.screen decides (every transfer, before any money moves)
+start
+if (fortpay.fraud.enabled?) then (no)
+  :return (no check);
+  stop
+endif
+:SignalCollector.collect -> TransferSignals;
+:every FraudRule.check -> RuleHits;
+:verdict = strictest of the hits (ALLOW if none);
+if (RiskScorer.score present?) then (yes)
+  :>= 0.85 BLOCK, >= 0.5 CHALLENGE, else ALLOW;
+  :verdict = strictest(verdict, model verdict);
+else (no: off, slow, broken)
+  :rules alone (fail open);
+endif
+if (verdict ALLOW and FRAUD_BLOCKED in last 24 h?) then (yes)
+  :CHALLENGE, reason recent_block (BlockHold);
+endif
+switch (verdict)
+case (ALLOW)
+  :carry on: move the money;
+case (BLOCK)
+  :audit FRAUD_BLOCKED;
+  :403 transfer_blocked;
+  stop
+case (CHALLENGE)
+  if (authenticator on for 24 h+?) then (no)
+    :audit FRAUD_CHALLENGED;
+    :403 authenticator_required;
+    stop
+  elseif (X-Step-Up-Code sent?) then (no)
+    :audit FRAUD_CHALLENGED;
+    :403 step_up_required;
+    stop
+  elseif (code right and unused?) then (no)
+    :audit STEP_UP_FAILED;
+    :403 step_up_failed;
+    stop
+  else (yes)
+    :audit STEP_UP_PASSED;
+    :carry on: move the money;
+  endif
+endswitch
+:TransferService: ledger entry + KnownDevices.remember\n(one transaction);
+stop
+@enduml

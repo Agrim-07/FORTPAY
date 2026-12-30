@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs findings we accept on purpose, each with its reason. Keep this list short.
+-->
+<FindBugsFilter>
+    <!-- Spring injects shared, managed beans (repositories, settings records) through constructors.
+         Storing those references is the whole point of dependency injection, not a leak of internal state. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

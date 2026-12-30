@@ -1,0 +1,24 @@
+@startuml
+!include common.iuml
+title V2 migration: tables that changed
+hide circle
+entity payment_intents {
+  * id : UUID <<PK>>
+  --
+  * user_id : UUID <<FK users>>
+  * provider : VARCHAR(20)  CHECK IN (FAKE, RAZORPAY, STRIPE)  <<new>>
+  * gateway_order_id : VARCHAR(64)
+  * amount_paise : BIGINT
+  * status : VARCHAR(20)
+  entry_id : UUID <<FK journal_entries>>
+  UNIQUE (provider, gateway_order_id)  <<was: UNIQUE (gateway_order_id)>>
+}
+entity webhook_events {
+  * provider : VARCHAR(20) <<PK, new>>
+  * event_id : VARCHAR(100) <<PK>>
+  --
+  * event_type : VARCHAR(50)
+  * received_at : TIMESTAMPTZ
+  PRIMARY KEY (provider, event_id)  <<was: (event_id)>>
+}
+@enduml

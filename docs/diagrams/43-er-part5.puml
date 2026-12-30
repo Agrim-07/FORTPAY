@@ -1,0 +1,49 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title V5 migration: what changed in the tables (and what the fraud check reads)
+hide circle
+entity users {
+  * id : UUID <<PK>>
+  --
+  * email, display_name, role, created_at ...
+  * totp_enabled : BOOLEAN
+  totp_enabled_at : TIMESTAMPTZ  <<new>>
+    (existing authenticators: = created_at)
+}
+entity known_devices <<new>> {
+  * user_id : UUID <<PK, FK users>>
+  * device_hash : VARCHAR(64) <<PK>>
+    (SHA-256 of X-Device-Id, never the id)
+  --
+  * first_seen : TIMESTAMPTZ
+  * last_seen : TIMESTAMPTZ
+}
+entity journal_entries {
+  * id : UUID <<PK>>
+  --
+  * kind : TOPUP | TRANSFER | REFUND
+  initiated_by : UUID <<FK users>>
+  * amount_paise : BIGINT
+  * created_at : TIMESTAMPTZ
+  INDEX idx_entries_sender_kind_time\n(initiated_by, kind, created_at DESC)  <<new>>
+}
+entity postings {
+  * entry_id <<FK>>, account_id <<FK>>
+  * delta_paise : BIGINT
+}
+entity accounts {
+  * id : UUID <<PK>>
+  user_id, kind, balance_paise
+}
+entity audit_events {
+  * at, user_id, event, ip, detail
+  read: LOGIN_SUCCEEDED (usual countries)
+  read: FRAUD_BLOCKED (BlockHold)
+}
+users ||--o{ known_devices
+users ||--o{ journal_entries : initiated_by
+journal_entries ||--o{ postings
+accounts ||--o{ postings
+users |o..o{ audit_events : user_id (no FK)
+@enduml

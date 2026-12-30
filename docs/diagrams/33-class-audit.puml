@@ -1,0 +1,72 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 4: audit events as ECS JSON lines (new in green, changed in yellow)
+package audit {
+  enum AuditEvent #FCF3CF {
+    LOGIN_OTP_FAILED(AUTHENTICATION, FAILURE)
+    TOKEN_REJECTED(AUTHENTICATION, FAILURE)
+    ACCESS_DENIED(IAM, FAILURE)
+    ACCOUNT_FROZEN(IAM, SUCCESS)
+    ROLE_CHANGED(IAM, SUCCESS)
+    ... 28 events in all
+    +category() : Category
+    +outcome() : Outcome
+    +logOnly() : boolean
+  }
+  enum Category #D5F5E3 {
+    AUTHENTICATION, SESSION, IAM, PAYMENT
+    +ecsName()
+  }
+  enum Outcome #D5F5E3 {
+    SUCCESS, FAILURE, UNKNOWN
+    +ecsName()
+  }
+  class AuditLog #FCF3CF {
+    +record(event, user, ip, detail)
+    +signal(event, user, ip, detail)
+    ~clean(text) : String
+  }
+  class AuditLine #D5F5E3 {
+    LOGGER_NAME = "AUDIT"
+    +write(event, user, ip, detail)
+    -fields(...) : Map<String, Object>
+  }
+}
+package geo {
+  interface GeoLocator #D5F5E3 {
+    +locate(ip) : Optional<GeoPoint>
+  }
+  class CidrGeoLocator #D5F5E3 {
+    -ranges : List<Range>
+    +locate(ip)
+  }
+  class GeoPoint <<record>> #D5F5E3 {
+    countryIsoCode, cityName, latitude, longitude
+  }
+}
+package config {
+  class AuditingEntryPoint #D5F5E3 {
+    -standard : BearerTokenAuthenticationEntryPoint
+    +commence(req, res, failure)
+  }
+  class AuditingAccessDeniedHandler #D5F5E3 {
+    -standard : BearerTokenAccessDeniedHandler
+    +handle(req, res, denied)
+  }
+}
+interface "AuthenticationEntryPoint\n(Spring Security)" as AEP
+interface "AccessDeniedHandler\n(Spring Security)" as ADH
+AuditEvent +-- Category
+AuditEvent +-- Outcome
+AuditLog --> AuditLine
+AuditLog ..> AuditEvent
+AuditLine --> GeoLocator
+CidrGeoLocator ..|> GeoLocator
+CidrGeoLocator --> GeoPoint
+AuditingEntryPoint ..|> AEP
+AuditingAccessDeniedHandler ..|> ADH
+AuditingEntryPoint --> AuditLog : signal(TOKEN_REJECTED)
+AuditingAccessDeniedHandler --> AuditLog : signal(ACCESS_DENIED)
+note bottom of AuditLine : logback-spring.xml routes logger AUDIT\nto logs/audit.json (StructuredLogEncoder, format ecs)
+@enduml

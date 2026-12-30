@@ -1,0 +1,35 @@
+@startuml
+!include common.iuml
+title Add money: payment intent, then a signed webhook
+actor User
+participant TopUpController as TC
+participant TopUpService as TS
+participant IdempotencyService as I
+participant "Payment gateway\n(test mode)" as GW
+participant WebhookController as WC
+participant WebhookSignature as S
+participant WebhookService as WS
+participant LedgerService as L
+database PostgreSQL as DB
+User -> TC : POST /api/topups {amountPaise} + Idempotency-Key
+TC -> TS : create()  [tx]
+TS -> I : run(key, request)
+I -> DB : INSERT idempotency_keys ON CONFLICT DO NOTHING
+TS -> DB : INSERT payment_intents (CREATED, order_test_...)
+TC --> User : 201 {id, gatewayOrderId, status CREATED}
+note over User, GW : user pays on the gateway's page (simulated in dev)
+GW -> WC : POST /api/webhooks/gateway\nX-FortPay-Signature: t=...,v1=HMAC
+WC -> S : isValid(header, raw body)
+alt bad or old signature
+  WC --> GW : 401 (+ audit WEBHOOK_SIGNATURE_INVALID)
+else valid
+  WC -> WS : apply(event)  [tx]
+  WS -> DB : INSERT webhook_events ON CONFLICT DO NOTHING
+  WS -> DB : SELECT intent FOR UPDATE (must be CREATED)
+  WS -> WS : amount == intent amount?
+  WS -> L : post(TOPUP: clearing -> wallet)
+  L -> DB : lock accounts, INSERT entry + 2 postings,\nUPDATE balances
+  WS -> DB : intent CAPTURED
+  WC --> GW : 200 {outcome: CREDITED}
+end
+@enduml

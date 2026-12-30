@@ -1,0 +1,33 @@
+@startuml
+!include common.iuml
+title Send money (idempotent, race-safe)
+actor Sender
+participant "Security filter\n(JWT)" as F
+participant WalletController as WC
+participant TransferService as T
+participant IdempotencyService as I
+participant LedgerService as L
+database PostgreSQL as DB
+Sender -> F : POST /api/transfers + Bearer JWT + Idempotency-Key
+F -> F : verify signature, expiry, issuer
+F -> WC : send(jwt, key, body)
+WC -> T : send(senderId, request, key)  [BEGIN tx]
+T -> I : run(userId, key, request)
+I -> DB : INSERT key ON CONFLICT DO NOTHING
+alt key is new
+  I -> T : execute()
+  T -> DB : find recipient by email
+  T -> L : post(TRANSFER: sender wallet -> recipient wallet)
+  L -> DB : SELECT both accounts ORDER BY id FOR UPDATE
+  L -> L : balance - amount >= 0 ?
+  L -> DB : INSERT journal_entries + 2 postings\nUPDATE 2 balances
+  I -> DB : store response JSON under the key
+  WC --> Sender : 201 receipt  (Idempotent-Replayed: false)
+else key used before, same body
+  I -> DB : read stored response
+  WC --> Sender : 201 same receipt  (Idempotent-Replayed: true)
+else key used before, different body
+  WC --> Sender : 422 idempotency_key_reused
+end
+note right of DB : COMMIT runs the deferred trigger:\nentry postings must sum to 0
+@enduml

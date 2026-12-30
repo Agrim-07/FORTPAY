@@ -1,0 +1,32 @@
+@startuml
+!include common.iuml
+title FortPay after part 2: new outside systems
+actor "Wallet user" as U
+node "FortPay (Spring Boot)" {
+  component "AuthController\nAuthService\nOtpService" as AUTH
+  component "OtpDelivery\n(@Async, after commit)" as DEL
+  component "OtpSender\nSmtpOtpSender | ConsoleOtpSender" as SEND
+  component "TopUpController\nTopUpService" as TOP
+  component "PaymentGateway\nFake | Razorpay | Stripe" as GW
+  component "WebhookController\n/api/webhooks/{gateway}" as WH
+  component "GatewayWebhook\nFake | Razorpay | Stripe" as GWH
+  component "WebhookService\nLedgerService" as WS
+}
+database "PostgreSQL 16" as DB
+cloud "SMTP server\n(Mailpit in dev)" as SMTP
+cloud "Razorpay / Stripe\nTEST-mode API" as API
+actor "User's mailbox" as MB
+U --> AUTH : HTTPS JSON
+AUTH --> DB : code HMAC
+AUTH ..> DEL : OtpIssued event
+DEL --> SEND
+SEND --> SMTP : STARTTLS (prod)
+SMTP --> MB
+U --> TOP : POST /api/topups
+TOP --> GW
+GW --> API : create order\n(timeouts, outside DB tx)
+API --> WH : signed webhook
+WH --> GWH : verify, then parse
+WH --> WS
+WS --> DB : credit wallet (double entry)
+@enduml

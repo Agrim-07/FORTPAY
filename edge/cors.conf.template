@@ -1,0 +1,3 @@
+# FortPay part 6: replaces the image's includes/cors.conf.template, which adds "Access-Control-Allow-*: *" headers.
+# FortPay is an API for its own apps, not for other websites' JavaScript: it sends no CORS headers, and neither does
+# the edge (a wildcard CORS header invites every site on the internet to call the API from a victim's browser).

@@ -1,0 +1,49 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 1: a normal Rs 500 payment to a friend, from a known phone (model on): ALLOW
+actor "Priya's app" as U
+participant "WalletController\n.send" as C
+participant "TransferService\n.send" as S
+participant "IdempotencyService" as I
+participant "TransferAdmission\n.admit" as A
+participant "FraudScreen\n.screen" as FS
+participant "SignalCollector\n+ FraudQueries" as SIG
+participant "FraudEngine\n.decide" as E
+participant "HttpRiskScorer" as H
+participant "fraud-model\nPOST /score" as M
+participant "BlockHold\n.apply" as B
+participant "LedgerService\n+ KnownDevices" as L
+database PostgreSQL as DB
+U -> C : POST /api/transfers {toEmail, amountPaise: 50000}\nIdempotency-Key, X-Device-Id: phone-1
+C -> S : send(sender, body, key, TransferContext(ip, deviceId, null))
+S -> I : findFinished(sender, key, body)
+I -> DB : SELECT idempotency_keys
+I --> S : empty (new request)
+S -> A : admit(sender, body, context)
+A -> DB : not frozen; amount <= cap; recipient exists
+A -> FS : screen(TransferAttempt, stepUpCode=null)
+FS -> SIG : collect(attempt)
+SIG -> DB : balance, last hour / 24 h, paid before?, median,\nregistered at, known device hash?, login IPs
+SIG --> FS : TransferSignals (11 values)
+FS -> E : decide(signals)
+E -> E : 5 rules: no hit (Rs 500, known recipient and device)
+E -> H : score(signals)
+H -> M : JSON signals (300 ms timeout)
+M --> H : {"score": 0.02, "modelVersion": "fortpay-fraud-hgb-2"}
+E --> FS : FraudDecision(ALLOW, [], 0.02)
+FS -> B : apply(sender, decision)
+B -> DB : FRAUD_BLOCKED since now - 24 h? no
+B --> FS : ALLOW (unchanged)
+FS --> A : returns (nothing audited for ALLOW)
+A --> S : Admitted(recipient, attempt)
+S -> I : run(...) inside one transaction
+I -> L : move money: balanced entry, TRANSFER_SENT row
+L -> DB : INSERT journal_entries, postings; UPDATE balances
+I -> L : KnownDevices.remember(attempt)
+L -> DB : INSERT known_devices ... ON CONFLICT DO UPDATE last_seen
+I -> DB : store the answer under the key
+note right of DB : COMMIT, then (afterCommit)\nthe TRANSFER_SENT JSON line is written
+S --> U : 201 TransferReceipt
+@enduml

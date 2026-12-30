@@ -1,0 +1,76 @@
+@startuml
+!include common.iuml
+title Part 3 classes (new in green, changed in yellow)
+package config {
+  class WebConfig #D5F5E3 {
+    +addInterceptors(registry)
+  }
+  class RateLimitInterceptor #D5F5E3 {
+    -policy : RateLimitPolicy
+    -buckets : RateBuckets
+    +preHandle(req, res, handler) : boolean
+  }
+  class RateLimitPolicy <<record>> #D5F5E3 {
+    name, requestsPerMinute, methods, keySource
+  }
+  enum KeySource #D5F5E3 {
+    CLIENT_IP
+    USER
+  }
+  class RequestSizeLimitFilter #D5F5E3
+  class JsonConfig #D5F5E3 {
+    +strictWholeNumbers()
+  }
+  class JwtConfig #FCF3CF
+  class ProdSafetyCheck #FCF3CF {
+    PUBLISHED_KEY_FINGERPRINTS
+  }
+}
+package common {
+  class RateBuckets #D5F5E3 {
+    +tryConsume(key) : boolean
+    +isEmpty(key) : boolean
+  }
+}
+package auth {
+  class SessionStillActiveValidator #D5F5E3 {
+    +validate(jwt)
+  }
+  class TokenService #FCF3CF {
+    SESSION_CLAIM = "sid"
+  }
+  class RefreshTokenRepository #FCF3CF {
+    +isFamilyRevoked(familyId)
+  }
+  class ResponseTimeFloor #D5F5E3 {
+    +run(action)
+  }
+  class AuthService #FCF3CF
+}
+package wallet {
+  class RecipientLookup #D5F5E3 {
+    +find(sender, email, ip) : User
+  }
+  class RecipientProbeGuard #D5F5E3 {
+    +ensureAllowed(sender)
+    +recordMiss(sender) : boolean
+  }
+  class TransferService #FCF3CF
+}
+package payment {
+  class TopUpService #FCF3CF {
+    -checkOpenTopUps()
+  }
+}
+WebConfig --> RateLimitInterceptor : registers 3
+RateLimitInterceptor --> RateLimitPolicy
+RateLimitPolicy --> KeySource
+RateLimitInterceptor --> RateBuckets
+RecipientProbeGuard --> RateBuckets
+JwtConfig --> SessionStillActiveValidator
+SessionStillActiveValidator --> RefreshTokenRepository
+TokenService ..> SessionStillActiveValidator : sid claim it checks
+AuthService --> ResponseTimeFloor
+TransferService --> RecipientLookup
+RecipientLookup --> RecipientProbeGuard
+@enduml

@@ -1,0 +1,24 @@
+title: FortPay refresh token used twice (stolen session)
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a07
+status: test
+description: >
+  An already-used refresh token came back. FortPay has already ended every session in that family (part 1), but a
+  token was copied off the user's device, so the device or the network may be compromised. Playbook PB-01.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1550/001/
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: REFRESH_REUSE_DETECTED
+  condition: selection
+falsepositives:
+  - A buggy client retrying a refresh call after a timeout
+level: high
+tags:
+  - attack.defense-evasion
+  - attack.lateral-movement
+  - attack.t1550.001

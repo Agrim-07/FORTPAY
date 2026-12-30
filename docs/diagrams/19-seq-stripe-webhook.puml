@@ -1,0 +1,24 @@
+@startuml
+!include common.iuml
+title A Stripe webhook: timestamped signature, live-mode refusal, translation
+participant "Stripe" as ST
+participant WebhookController as WC
+participant StripeWebhook as SW
+participant TimestampedHmac as TH
+participant WebhookService as WS
+ST -> WC : POST /api/webhooks/stripe\nStripe-Signature: t=1767..,v1=ab..,v1=cd..
+WC -> WC : path "stripe" == active gateway? (else 404)
+WC -> SW : isAuthentic(headers, raw body)
+SW -> TH : isValid(header, body)
+TH -> TH : |now - t| <= 300 s ?
+TH -> TH : HMAC(whsec_.., t + "." + body) == any v1 ? (constant time)
+alt not authentic
+  WC --> ST : 401 + audit WEBHOOK_SIGNATURE_INVALID
+else authentic
+  WC -> SW : parse()
+  SW -> SW : livemode true? -> empty (400)
+  SW -> SW : type payment_intent.succeeded -> CAPTURED\namount = amount_received, currency upper-cased
+  WC -> WS : apply(GatewayEvent)
+  WC --> ST : 200 {"outcome": ...}
+end
+@enduml

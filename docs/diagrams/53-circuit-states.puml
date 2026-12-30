@@ -1,0 +1,20 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title RedisCircuit: three states from one value (openUntil), and what each request does
+[*] --> Closed
+state "Closed\nopenUntil in the past\n(starts at Instant.MIN)" as Closed {
+}
+state "Open\nnow < openUntil\n(10 s after the last failure)" as Open {
+}
+state "Half open\nOPEN_FOR (10 s) has passed,\nno new result yet" as Half {
+}
+Closed : each check -> Redis (200 ms timeout);\nan answer keeps it closed
+Open : each check -> local fallback\n(Redis not touched)
+Half : next check -> Redis again
+Closed --> Open : Redis call throws\n/ recordFailure: log + ONE\nRATE_STORE_UNAVAILABLE
+Open --> Open : another failure (other limit)\n/ end time moved, no report
+Open -down-> Half
+Half -up-> Closed : success\n/ recordSuccess
+Half -up-> Open : fails again\n/ report again
+@enduml

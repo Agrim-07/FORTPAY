@@ -1,0 +1,25 @@
+title: FortPay guessing the authenticator code to release a held payment
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a20
+status: test
+description: >
+  3 or more wrong step-up codes for one account within 10 minutes. The caller has a valid session (they are logged in)
+  but not the owner's phone: very likely a stolen session trying to get a big payment out. Playbook PB-01.
+author: FortPay (part 5)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1110/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_step_up_failed
+  group-by:
+    - user.id
+  timespan: 10m
+  condition:
+    gte: 3
+falsepositives:
+  - A user whose phone clock is wrong
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1110

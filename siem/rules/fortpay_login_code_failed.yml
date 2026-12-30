@@ -1,0 +1,20 @@
+title: FortPay wrong login code
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a01
+name: fortpay_login_code_failed
+status: test
+description: >
+  Someone typed a wrong or expired email login code. One is normal (typos); many from one IP is guessing.
+  Building block for fortpay_login_code_bruteforce; not alerted on its own.
+author: FortPay (part 4)
+date: 2026-12-29
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: LOGIN_OTP_FAILED
+  condition: selection
+fields: [user.id, source.ip]
+falsepositives:
+  - A user mistyping a code a few times
+level: low

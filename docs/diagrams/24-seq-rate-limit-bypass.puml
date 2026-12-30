@@ -1,0 +1,29 @@
+@startuml
+!include common.iuml
+title PT-01: why "/api/%61uth/otp/verify" skipped the login limit (before) and can't now (after)
+actor Attacker as A
+participant "Servlet filter\n(old AuthRateLimitFilter)" as F
+participant "Spring Security" as S
+participant "DispatcherServlet\n+ handler mapping" as D
+participant "RateLimitInterceptor\n(new, on the route)" as I
+participant AuthController as C
+== Before (part 2) ==
+A -> F : POST /api/%61uth/otp/verify
+F -> F : raw URI starts with "/api/auth/" ?\nNO ("%61uth" is not "auth") -> not counted
+F -> S : pass through
+S -> D : permitted (Spring decodes the path)
+D -> D : decoded path /api/auth/otp/verify\nmatches AuthController.verifyCode
+D -> C : verifyCode(guess)
+C --> A : 401 invalid_code  (the guess WAS checked, no limit)
+== After (part 3) ==
+A -> S : POST /api/%61uth/otp/verify
+S -> D : permitted
+D -> D : same decoded match: /api/auth/**
+D -> I : preHandle (policy "auth", key = IP)
+alt bucket has a token
+  I -> C : carry on
+  C --> A : 401 invalid_code
+else bucket empty
+  I --> A : 429 rate_limited (controller never runs)
+end
+@enduml

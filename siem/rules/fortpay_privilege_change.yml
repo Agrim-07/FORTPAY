@@ -1,0 +1,26 @@
+title: FortPay role changed (privilege change)
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a10
+status: test
+description: >
+  An admin changed someone's role (CUSTOMER, SUPPORT, ADMIN). Every change is alerted, including downgrades: roles
+  change rarely and an attacker holding an admin session would grant themselves or a second account access first.
+  Confirm the change with the admin named in fortpay.detail ("by=<id>") over a second channel. Playbook PB-02.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1098/
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: ROLE_CHANGED
+  condition: selection
+fields: [user.id, fortpay.detail, source.ip]
+falsepositives:
+  - Planned staff changes (still worth the confirmation call)
+level: high
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1098

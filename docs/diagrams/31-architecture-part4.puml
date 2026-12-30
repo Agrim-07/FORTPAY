@@ -1,0 +1,45 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title FortPay after part 4: detect and respond
+actor "Wallet user\n(or attacker)" as U
+actor "Incident responder\n(ADMIN + authenticator)" as R
+node "FortPay (Spring Boot)" {
+  component "Controllers + services\n(auth, wallet, top-ups, webhooks)" as SVC
+  component "OpsController\nOpsService\n/api/ops/**" as OPS
+  component "SecurityConfig\nrole + AuthenticatorUsed (amr)\nAuditingEntryPoint (401)\nAuditingAccessDeniedHandler (403)" as SEC
+  component "AuditLog\nrecord() = table + line\nsignal() = line only" as AUD
+  component "AuditLine\n(ECS fields)\n+ CidrGeoLocator" as LINE
+  component "AccountGuard\n(frozen? refuse)" as GUARD
+}
+database "PostgreSQL 16\naudit_events (append-only)\nusers.role, frozen_at" as DB
+file "logs/audit.json\n(one ECS JSON object per line)" as FILE
+node "SIEM (docker-compose.siem.yml)" {
+  component "Filebeat\n(tails the file)" as FB
+  database "Elasticsearch 8.19\nfortpay-audit-YYYY.MM.DD\nfortpay-alerts" as ES
+  component "Kibana\n(Discover)" as KIB
+  component "alerter (Python)\n16 Sigma rules -> pySigma\nevery 30 s" as AL
+}
+cloud "Mailpit\n(alert emails)" as MAIL
+cloud "Discord webhook\n(optional)" as DIS
+U --> SEC : HTTPS JSON + Bearer JWT
+SEC --> SVC
+SEC --> OPS
+R --> SEC : ops calls
+SVC --> GUARD
+SVC --> AUD
+OPS --> AUD
+SEC ..> AUD : 401 / 403 signals
+AUD --> DB : INSERT (record only)
+AUD --> LINE
+LINE --> FILE : AUDIT logger\nlogback StructuredLogEncoder (ecs)
+FB --> FILE : read within ~1 s
+FB --> ES : ndjson documents
+KIB --> ES
+AL --> ES : _search (query_string\n+ aggregations)
+AL --> ES : index fired alerts
+AL --> MAIL : SMTP
+AL ..> DIS
+MAIL --> R : alert email
+R --> KIB : investigate
+@enduml

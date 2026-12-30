@@ -1,0 +1,36 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title FortPay after part 7: the support assistant (new in green); the model is outside the trust boundary
+actor "Customer\n(signed in, JWT)" as C
+actor "Stranger\n(can only send the customer\na payment with a note)" as S
+node "FortPay app (Spring Boot)" {
+  component "AssistantController\n/api/assistant/chat, /drafts,\n/drafts/{id}/confirm, /cancel" as AC #D5F5E3
+  component "AssistantService.ask\n(the agent loop)" as AS #D5F5E3
+  component "Guardrails\nActiveGuardrails:\nrate limit, InputGuard, ToolGate,\nUntrusted, OutputGuard" as G #D5F5E3
+  component "Toolbox\nrecent_payments (scoped)\nrefund_policy (fixed text)\ndraft_payment (prepare only)" as TB #D5F5E3
+  component "DraftService.confirm" as DS #D5F5E3
+  component "TransferService.send\n+ FraudEngine + step-up\n(parts 1 to 5)" as TS
+  component "WalletQueries (part 1)" as WQ
+  component "AuditLog\nASSISTANT_* events" as AU
+}
+component "LanguageModel\nWorstCaseModel (tests, red team)\nor OllamaModel -> Ollama :11434\n(local; NOT run on the build machine)" as LM #D5F5E3
+database "PostgreSQL 16\n+ assistant_drafts (V6)" as DB
+component "SIEM (part 4)\n+4 Sigma rules\nfortpay_assistant_*" as SIEM #D5F5E3
+S --> TS : POST /api/transfers\nnote = planted text
+C --> AC : question (HTTPS via edge, part 6)
+AC --> AS : userId from the token, IP, question
+AS --> G : before and after every step
+AS --> LM : conversation + tool specs
+LM --> AS : answer text OR a tool call
+AS --> TB : only calls the gate allowed
+TB --> WQ : this user's wallet only
+TB --> DB : insert draft (PENDING)
+C --> DS : confirm draft (Idempotency-Key)
+DS --> TS : the normal transfer
+TS --> DB
+WQ --> DB
+AS ..> AU
+DS ..> AU
+AU ..> SIEM : logs/audit.json
+@enduml

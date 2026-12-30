@@ -1,0 +1,8 @@
+{
+  "label": "redis-2-instances",
+  "app_instances": 2,
+  "requests": 40,
+  "accepted": 20,
+  "rate_limited": 20,
+  "limit_per_minute": 20
+}

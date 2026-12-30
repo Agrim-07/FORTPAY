@@ -1,0 +1,26 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 5: the nightly retention run (02:30) and the database's own guard
+participant "Spring scheduler\n(@EnableScheduling)" as S
+participant "RetentionJob\n.daily" as J
+participant "RetentionService\n.run" as RS
+participant "AuditLog.record" as A
+database "PostgreSQL" as DB
+participant "trigger\naudit_retention_only()" as TR
+S -> J : cron "0 30 2 * * *" (tests: "-" = off)
+J -> RS : run()
+RS -> RS : now = Times.now(clock)
+loop 8 rules, in order (each its own statement)
+  RS -> DB : DELETE ... WHERE <age column> < :cutoff\n(cutoff = now - rule.keep())
+  DB --> RS : rows deleted -> deleted.put(name, count)
+end
+RS -> DB : audit_events rule: WHERE at < :cutoff AND at < now() - INTERVAL '400 days'
+DB -> TR : BEFORE DELETE, for each row
+TR --> DB : OLD.at older than 400 days -> RETURN OLD (allowed)\nyounger -> RAISE 'audit_events is append-only'
+RS -> A : record(RETENTION_RUN, null, null, "otp_challenges=3 mfa_challenges=0 ...")
+A -> DB : INSERT audit_events
+RS --> J : {otp_challenges=.., ..., audit_events=..}
+J -> J : LOG.info("Retention run deleted {}")
+@enduml

@@ -1,0 +1,25 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 1: a card number pasted into a transfer note is refused at the door
+actor Customer as C
+participant "RequestSizeLimitFilter\n(part 3)" as RS
+participant "CardDataFilter" as F
+participant "CardNumbers" as N
+participant "AuditLog.signal\n-> AuditLine" as A
+participant "Spring Security,\nTransferController,\nTransferService" as T
+database "PostgreSQL" as DB
+C -> RS : POST /api/transfers + Bearer + Idempotency-Key\n{"toEmail":"ravi@...","amountPaise":100,\n "note":"for the hotel, my card is 4242 4242 4242 4242"}
+RS -> F : Content-Length <= 64 KB: LimitedBodyRequest
+F -> F : shouldNotFilter: path starts with /api/ and not /api/webhooks/ -> filter it
+F -> F : body = getInputStream().readAllBytes(); text = UTF-8
+F -> N : containsCardNumber(text)
+N -> N : CANDIDATE finds "4242 4242 4242 4242"\n(starts with 4, 16 digits, single spaces)
+N -> N : isCardNumber: digitsOf -> 16 digits, 13..19\nluhnValid -> sum 80, ends in 0 -> true
+N --> F : true
+F -> A : signal(CARD_DATA_REFUSED, null, ip,\n"path=/api/transfers method=POST")
+A -> A : clean(detail): one line, card-like numbers masked\nlog-only JSON line (no table row)
+F --> C : 400 {"error":"card_number_not_allowed", ...}
+note over T, DB : never reached: no login check, no transfer,\nno ledger row, no idempotency key stored
+@enduml

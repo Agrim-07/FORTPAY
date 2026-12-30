@@ -1,0 +1,17 @@
+@startuml
+!include common.iuml
+title Every request after part 3: the checks in order
+start
+:RequestSizeLimitFilter (PT-05)\nContent-Length > 64 KB -> 413\nno length -> counting stream;
+:Spring Security filter chain\npublic paths: /api/auth/**, /api/webhooks/*, /actuator/health;
+if (Bearer token sent?) then (yes)
+  :JwtDecoder: signature (HS256), expiry, issuer\n+ SessionStillActiveValidator (PT-02):\nsession (sid) not revoked;
+endif
+:DispatcherServlet: decode path, pick the controller method;
+:RateLimitInterceptors on the ROUTE (PT-01, PT-04, PT-06)\n/api/auth/** per IP (20/min)\n/api/webhooks/** per IP (120/min)\nPOST /api/transfers/**, /api/topups/** per user (30/min);
+:Jackson reads the JSON body\nstrict whole numbers (PT-07);
+:@Valid checks on the DTO;
+:Controller -> service\n(probe guard PT-03, open top-up cap PT-04,\ntime floor PT-08);
+:GlobalExceptionHandler shapes any error;
+stop
+@enduml

@@ -1,0 +1,73 @@
+@startuml
+!include common.iuml
+title Gateway package (payment.gateway): two Strategy interfaces, one active implementation each
+hide empty members
+enum Provider {
+  FAKE
+  RAZORPAY
+  STRIPE
+  +webhookPath()
+}
+interface PaymentGateway {
+  +provider(): Provider
+  +createOrder(OrderRequest): GatewayOrder
+}
+class FakeGateway
+class RazorpayGateway <<final>>
+class StripeGateway <<final>>
+class GatewayHttp {
+  +client(baseUrl, headers): RestClient
+  +toJson(Object): String
+  +sendForId(Provider, request): String
+}
+class TestModeKeys <<utility>> {
+  +require(name, value, prefix)
+  +requirePresent(name, value)
+}
+class "OrderRequest <<record>>" as OR {
+  topUpId
+  amountPaise
+  idempotencyKey
+}
+class "GatewayOrder <<record>>" as GO {
+  orderId
+}
+class GatewayException
+interface GatewayWebhook {
+  +provider(): Provider
+  +isAuthentic(headers, rawBody): boolean
+  +parse(headers, rawBody): Optional<GatewayEvent>
+}
+class FakeGatewayWebhook
+class RazorpayWebhook <<final>>
+class StripeWebhook <<final>>
+class TimestampedHmac <<final>> {
+  +sign(body, t)
+  +isValid(header, body)
+}
+class "GatewayEvent <<record>>" as GE {
+  provider, id, type
+  orderId, amountPaise, currency
+}
+PaymentGateway <|.. FakeGateway
+PaymentGateway <|.. RazorpayGateway
+PaymentGateway <|.. StripeGateway
+RazorpayGateway --> GatewayHttp
+StripeGateway --> GatewayHttp
+RazorpayGateway ..> TestModeKeys
+StripeGateway ..> TestModeKeys
+GatewayHttp ..> GatewayException : throws
+PaymentGateway ..> OR
+PaymentGateway ..> GO
+GatewayWebhook <|.. FakeGatewayWebhook
+GatewayWebhook <|.. RazorpayWebhook
+GatewayWebhook <|.. StripeWebhook
+StripeWebhook --> TimestampedHmac
+FakeGatewayWebhook --> "WebhookSignature" : uses
+"WebhookSignature" --> TimestampedHmac
+GatewayWebhook ..> GE : produces (Adapter)
+class TopUpService
+class WebhookController
+TopUpService --> PaymentGateway
+WebhookController --> GatewayWebhook
+@enduml

@@ -1,0 +1,17 @@
+@startuml
+!include common.iuml
+title Refresh-token rotation and reuse detection
+actor "Real user" as U
+actor "Thief with a copied token" as X
+participant TokenService as T
+database refresh_tokens as DB
+U -> T : refresh(R1)
+T -> DB : R1 unused -> mark used, insert R2 (same family)
+T --> U : new JWT + R2
+X -> T : refresh(R1)  (stolen copy)
+T -> DB : R1 already used! revoke whole family
+T --> X : 401
+U -> T : refresh(R2)
+T -> DB : R2 revoked
+T --> U : 401 -> user logs in again; thief is locked out too
+@enduml

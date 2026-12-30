@@ -1,0 +1,41 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 3: tabletop TT-01 replayed (fraud-model/e2e.py): BLOCK, then BlockHold stops the split
+actor "Attacker in Frankfurt\nstolen session, new phone" as X
+participant "FraudScreen" as FS
+participant "SignalCollector" as SIG
+participant "FraudEngine" as E
+participant "fraud-model" as M
+participant "BlockHold" as B
+participant "StepUpVerifier" as V
+participant "AuditLog" as AU
+database PostgreSQL as DB
+X -> FS : Rs 1,500 to a mule, X-Device-Id: attacker-phone-...
+FS -> SIG : collect
+SIG -> DB : no earlier transfers (median = amount), login IPs older than 1 h: Haridwar only
+SIG --> FS : deviceIsNew, countryIsNew (DE), recipientIsNew,\n30% of the balance, amountToMedian 1.0
+FS -> E : decide
+E -> E : rules: none fire (Rs 1,500 < Rs 2,000 thresholds)
+E -> M : score
+M --> E : >= 0.85 (a takeover shape like\ncontract/example-signals.json, which scores 0.938)
+E --> FS : BLOCK, reasons [model_block]
+FS -> B : apply: BLOCK stays BLOCK
+FS -> AU : FRAUD_BLOCKED (row commits: no transaction is open)
+AU -> DB : INSERT audit_events
+FS --> X : 403 transfer_blocked
+X -> FS : Rs 500 to the mule (split the theft)
+FS -> E : decide (smaller amount)
+E --> FS : maybe ALLOW on its own
+FS -> B : apply
+B -> DB : FRAUD_BLOCKED since now - 24 h? YES
+B --> FS : CHALLENGE, reasons + recent_block
+FS -> V : verify(victim, null)
+V --> FS : AUTHENTICATOR_NEEDED (the victim has none)
+FS -> AU : FRAUD_CHALLENGED
+FS --> X : 403 authenticator_required
+X -> FS : Rs 100 to the mule
+FS --> X : 403 authenticator_required (same path)
+note over X, DB : results/replay-rules+model.json: 3 of 3 refused, victim balance 500000 paise unchanged.\nBefore BlockHold (replay-before-blockhold.json): Rs 500 and Rs 100 went through (balance 440000).
+@enduml

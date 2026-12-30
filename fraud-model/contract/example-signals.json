@@ -1,0 +1,13 @@
+{
+  "amountPaise": 150000,
+  "balancePaise": 500000,
+  "amountToBalance": 0.3,
+  "transfersLastHour": 0,
+  "amountLast24hPaise": 0,
+  "recipientIsNew": true,
+  "amountToMedian": 1.0,
+  "accountAgeDays": 120.0,
+  "deviceIsNew": true,
+  "countryIsNew": true,
+  "hourIst": 2
+}

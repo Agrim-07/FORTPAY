@@ -1,0 +1,95 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 4: roles, step-up and the ops API (new in green, changed in yellow)
+package config {
+  class SecurityConfig #FCF3CF {
+    OPS_PATHS = "/api/ops/**"
+    +apiSecurity(http, audit)
+  }
+  class AuthenticatorUsed #D5F5E3 {
+    +authorize(auth, ctx) : AuthorizationResult
+  }
+  class JwtConfig #FCF3CF {
+    +roleAwareConverter() : JwtAuthenticationConverter
+  }
+}
+package auth {
+  enum Role #D5F5E3 {
+    CUSTOMER
+    SUPPORT
+    ADMIN
+    +authority() : String
+  }
+  class TokenService #FCF3CF {
+    ROLE_CLAIM = "role"
+    METHODS_CLAIM = "amr"
+    +issueFor(user, mfa) : TokenPair
+    +revokeAllSessionsOf(userId) : int
+  }
+  class AccountGuard #D5F5E3 {
+    +requireActive(userId, ip)
+  }
+  class AuthService #FCF3CF {
+    -refuseIfFrozen(user, ip)
+  }
+  class User <<record>> #FCF3CF {
+    id, email, displayName, totpEnabled, role, frozen
+  }
+}
+package ops {
+  class OpsController #D5F5E3 {
+    GET /users, GET /audit
+    POST freeze, unfreeze, sessions/revoke
+    PUT role
+  }
+  class OpsService #D5F5E3 {
+    +findByEmail(email)
+    +freeze(admin, target, reason, ip)
+    +unfreeze(admin, target, ip)
+    +revokeSessions(admin, target, ip)
+    +changeRole(admin, target, role, ip)
+    +auditTrail(userId, since, limit)
+    -refuseSelf(admin, target)
+  }
+  class OpsRepository #D5F5E3 {
+    freeze(id, reason, now) : boolean
+    unfreeze(id) : boolean
+    changeRole(id, role) : Optional<Role>
+    auditTrail(userId, since, limit)
+  }
+  class OpsDtos #D5F5E3 {
+    UserSummary, FreezeRequest, RoleRequest
+    SessionsRevoked, AuditRow, AuditPage
+  }
+}
+package wallet {
+  class TransferAdmission #D5F5E3 {
+    +admit(sender, request, ip) : User
+  }
+  class TransferService #FCF3CF
+  class RefundService #FCF3CF
+}
+package payment {
+  class TopUpAdmission #D5F5E3 {
+    +checkRequest(user, request, ip)
+    +checkOpenTopUps(user, ip)
+  }
+  class TopUpService #FCF3CF
+}
+SecurityConfig --> AuthenticatorUsed : allOf(role, authenticator)
+SecurityConfig --> JwtConfig : role claim -> ROLE_x
+AuthenticatorUsed ..> TokenService : reads amr claim
+OpsController --> OpsService
+OpsService --> OpsRepository
+OpsService --> TokenService : ends sessions
+OpsController ..> OpsDtos
+TokenService --> Role
+User --> Role
+AuthService ..> User : frozen?
+TransferService --> TransferAdmission
+TopUpService --> TopUpAdmission
+TransferAdmission --> AccountGuard
+TopUpAdmission --> AccountGuard
+RefundService --> AccountGuard
+@enduml

@@ -1,0 +1,85 @@
+[
+  {
+    "t_seconds": 13.1,
+    "at": "2026-12-29T03:24:31.009328+00:00",
+    "who": "setup",
+    "what": "victim has Rs 5,000; a responder admin is logged in with an authenticator code"
+  },
+  {
+    "t_seconds": 13.2,
+    "at": "2026-12-29T03:24:31.132648+00:00",
+    "who": "attacker",
+    "what": "logs in from Frankfurt with a login code read from the victim's inbox"
+  },
+  {
+    "t_seconds": 13.2,
+    "at": "2026-12-29T03:24:31.143505+00:00",
+    "who": "attacker",
+    "what": "sends Rs 1,500 to a mule account",
+    "status": 201
+  },
+  {
+    "t_seconds": 35.3,
+    "at": "2026-12-29T03:24:53.203260+00:00",
+    "who": "SIEM",
+    "what": "alert emailed: FortPay impossible travel (one account, two countries within 2 hours)",
+    "notes": {
+      "source.geo.country_iso_code": "DE,IN",
+      "route": "Haridwar -> Frankfurt",
+      "distance_km": "6083",
+      "minutes_apart": "1",
+      "implied_speed_kmh": "364977"
+    }
+  },
+  {
+    "t_seconds": 35.3,
+    "at": "2026-12-29T03:24:53.214304+00:00",
+    "who": "responder",
+    "what": "PB-01 step 1 triage: reads the account's audit trail",
+    "events": [
+      "USER_REGISTERED ip=203.0.113.70",
+      "LOGIN_OTP_SENT ip=203.0.113.70",
+      "LOGIN_SUCCEEDED ip=203.0.113.70",
+      "TOPUP_CREATED ip=203.0.113.70",
+      "TOPUP_CAPTURED ip=None",
+      "LOGIN_OTP_SENT ip=198.51.100.10",
+      "LOGIN_SUCCEEDED ip=198.51.100.10",
+      "TRANSFER_SENT ip=198.51.100.10"
+    ]
+  },
+  {
+    "t_seconds": 35.3,
+    "at": "2026-12-29T03:24:53.221591+00:00",
+    "who": "responder",
+    "what": "PB-01 step 2 contain: freezes the account (ends every session)",
+    "frozen_at": "2026-12-29T03:24:53.217836Z"
+  },
+  {
+    "t_seconds": 35.4,
+    "at": "2026-12-29T03:24:53.350979+00:00",
+    "who": "attacker",
+    "what": "tries again: second transfer and a fresh login",
+    "transfer_status": 401,
+    "login_error": "account_frozen"
+  },
+  {
+    "t_seconds": 65.5,
+    "at": "2026-12-29T03:25:23.439566+00:00",
+    "who": "SIEM",
+    "what": "alert emailed: FortPay frozen account still being used"
+  },
+  {
+    "t_seconds": 65.5,
+    "at": "2026-12-29T03:25:23.444160+00:00",
+    "who": "responder",
+    "what": "PB-01 step 3 verify: the owner's own old session is dead too",
+    "owner_wallet_status": 401
+  },
+  {
+    "t_seconds": 75.8,
+    "at": "2026-12-29T03:25:33.766445+00:00",
+    "who": "responder",
+    "what": "PB-01 step 5 recover: account unfrozen, but the owner gets NO login code",
+    "reason": "login-code cap: 3 requests per 15 min per email, the attacker used 2 of them"
+  }
+]

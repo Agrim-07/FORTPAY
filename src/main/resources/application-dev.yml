@@ -1,0 +1,17 @@
+# ======================================================================================
+# application-dev.yml: local development only (SPRING_PROFILES_ACTIVE=dev).
+# These keys are PUBLIC, FAKE and only for your laptop. Never use the dev profile on a server:
+# it can print login codes to the log and enables the fake gateway endpoint.
+# Login codes: printed in the log by default; Docker Compose switches to real email into Mailpit
+# (FORTPAY_OTP_DELIVERY=smtp), whose inbox you open at http://localhost:8025.
+# ======================================================================================
+fortpay:
+  secrets:
+    jwt-key: ${FORTPAY_JWT_KEY:REVWLU9OTFktZmFrZS1qd3Qta2V5LW5vdC1zZWNyZXQh}
+    otp-pepper: ${FORTPAY_OTP_PEPPER:REVWLU9OTFktZmFrZS1vdHAtcGVwcGVyLW5vdHNlY3JldA==}
+    totp-encryption-key: ${FORTPAY_TOTP_KEY:REVWLU9OTFktZmFrZS10b3RwLWFlcy1rZXktdW5zYWZl}
+    webhook-key: ${FORTPAY_WEBHOOK_KEY:REVWLU9OTFktZmFrZS13ZWJob29rLWtleS11bnNhZmUh}
+
+logging:
+  level:
+    dev.fortpay: DEBUG

@@ -1,0 +1,24 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+left to right direction
+title Who may do what in the AWS setup (iam.tf, kms.tf): least privilege and two separate keys
+rectangle "ECS (the service)" as ECS
+rectangle "Execution role\nfortpay-ecs-execution\n(used to START a task)" as EX #D5F5E3
+rectangle "Task role\nfortpay-ecs-task\n(the running app)\nNO permissions" as TR #FADBD8
+rectangle "Running app code" as APP
+rectangle "ECR repos\nfortpay/app, fortpay/risk-model" as ECR
+rectangle "Secrets Manager\n5 app secrets, Redis token,\nRDS's own password secret" as SM
+rectangle "KMS data key\n(RDS, Redis, secrets, ECR)" as KD
+rectangle "KMS logs key\n(log groups, CloudTrail)" as KL
+rectangle "CloudWatch log group\n/fortpay/app" as LG
+rectangle "CloudWatch Logs,\nCloudTrail,\nlog delivery (services)" as SVC
+ECS --> EX : assumes (only tasks of THIS account:\naws:SourceAccount condition)
+ECS --> TR : assumes for the containers
+APP --> TR : could use its credentials\nif taken over: gets nothing
+EX --> ECR : BatchGetImage, GetDownloadUrlForLayer,\nBatchCheckLayerAvailability (our 2 repos)\n+ GetAuthorizationToken ("*": AWS limit)
+EX --> SM : GetSecretValue (our 7 secrets only)
+EX --> KD : Decrypt, only via secretsmanager / ecr\n(kms:ViaService)
+EX --> LG : CreateLogStream, PutLogEvents
+SVC --> KL : key policy: logs service for our log groups,\nCloudTrail for our trail only
+@enduml

@@ -1,0 +1,28 @@
+@startuml
+!include common.iuml
+title PT-03: "send money" can no longer test who has an account
+actor "Prober\n(empty wallet)" as P
+participant TransferService as T
+participant RecipientLookup as L
+participant RecipientProbeGuard as G
+database PostgreSQL as DB
+P -> T : send(to x@y.com, 100 paise)
+T -> T : amount <= limit
+T -> L : find(sender, x@y.com)
+L -> G : ensureAllowed(sender)
+alt allowance left
+  L -> DB : find user by email
+  alt not found
+    L -> G : recordMiss(sender)
+    opt that was the last one allowed
+      L -> DB : audit RECIPIENT_PROBING_BLOCKED (commits on its own)
+    end
+    P <-- T : 404 recipient_not_found
+  else found
+    T -> DB : [tx] idempotency + ledger post
+    P <-- T : 422 insufficient_funds (or 201)
+  end
+else allowance used up (5 per hour)
+  P <-- T : 429 too_many_unknown_recipients\nfor EVERY recipient, known or not
+end
+@enduml

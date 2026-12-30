@@ -1,0 +1,27 @@
+@startuml
+!include common.iuml
+title Module 3: the DevSecOps pipeline (GitHub Actions)
+left to right direction
+actor Developer
+rectangle "Pull request / push to main" as PR {
+  rectangle "ci.yml\nbuild + 81 tests\nCheckstyle, PMD, SpotBugs" as CI #E8F6F3
+  rectangle "security.yml\nSAST: Semgrep\nSecrets: Gitleaks\nSCA: Trivy on SBOM\nIaC: Trivy, Checkov, actionlint" as SEC #FDEDEC
+  rectangle "dast.yml\nZAP API scan\nagainst the running app" as DAST #FEF9E7
+}
+rectangle "Weekly / nightly re-scans\n(new CVEs appear every day)" as CRON
+rectangle "Dependabot\nupdate PRs" as DEP
+rectangle "main\n(branch protection:\nall gates must pass)" as MAIN #EBF5FB
+rectangle "Tag v0.2.0 -> release.yml\nmvn verify -> docker build\nTrivy image gate -> Syft SBOM\npush to ghcr.io\ncosign sign + attest (keyless)" as REL #F4ECF7
+database "ghcr.io\nsigned image\n+ SBOM attestation" as GHCR
+cloud "Sigstore\nFulcio (certificate)\nRekor (public log)" as SIG
+Developer --> PR
+DEP --> PR
+CRON --> SEC
+CRON --> DAST
+CI --> MAIN : pass
+SEC --> MAIN : pass
+DAST --> MAIN : pass
+MAIN --> REL : maintainer pushes a tag
+REL --> GHCR
+REL --> SIG : OIDC token -> short-lived cert
+@enduml

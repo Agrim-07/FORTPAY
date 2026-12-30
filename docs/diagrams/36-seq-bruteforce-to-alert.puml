@@ -1,0 +1,32 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 130
+skinparam ParticipantPadding 4
+title Journey 1: wrong login codes become one alert email
+actor "Attacker\n198.51.100.x" as A
+participant "AuthService\n.verifyCode" as S
+participant "AuditLog.record\n-> AuditLine.write" as L
+database "audit_events" as DB
+participant "logs/audit.json" as F
+participant Filebeat as FB
+database Elasticsearch as ES
+participant "Engine\n.evaluate" as E
+participant "FanOut\n(console, ES, email)" as N
+actor Responder as R
+loop 12 wrong codes (3 victims)
+  A -> S : POST /api/auth/otp/verify {email, "000003"}
+  S -> L : record(LOGIN_OTP_FAILED, user, ip, null)
+  L -> DB : INSERT (commits on its own: no tx)
+  L -> F : {"event":{"action":"LOGIN_OTP_FAILED",...},"source":{"ip":...}}
+  A <-- S : 401 invalid_code
+end
+FB -> F : new lines (checked every 1 s)
+FB -> ES : index fortpay-audit-2026.12.29
+...up to 30 s (alerter schedule)...
+E -> ES : count_search: query_string event.action:LOGIN_OTP_FAILED\nlast 300 s, terms source.ip, min_doc_count 10
+ES --> E : bucket {key: 198.51.100.x, doc_count: 12}
+E -> E : count_alerts: 12 >= 10 -> Alert\n_first_time: not suppressed -> keep;\nquiet until now + 300 s
+E -> N : send(alert)
+N -> ES : index fortpay-alerts
+N -> R : email "[FortPay SIEM] HIGH: FortPay login code brute force from one IP"
+@enduml

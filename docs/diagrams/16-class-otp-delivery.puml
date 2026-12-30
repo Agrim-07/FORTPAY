@@ -1,0 +1,43 @@
+@startuml
+!include common.iuml
+title Login-code delivery (auth package, part 2)
+hide empty members
+class OtpService {
+  +issue(email): boolean
+  +verify(email, code): boolean
+}
+class "OtpIssued <<record>>" as OI {
+  email
+  code
+  toString() masks code
+}
+class OtpDelivery {
+  @Async @TransactionalEventListener(AFTER_COMMIT)
+  +deliver(OtpIssued)
+}
+interface OtpSender {
+  +send(email, code)
+}
+class SmtpOtpSender <<final>> {
+  strict address parsing
+}
+class ConsoleOtpSender {
+  dev profile only
+}
+class OtpEmail {
+  +subject()
+  +body(code)
+}
+class "JavaMailSender\n(Spring Boot, spring.mail.*)" as JMS
+class "ApplicationEventPublisher\n(Spring)" as AEP
+class AuditLog
+OtpService --> AEP : publishEvent(OtpIssued)
+AEP ..> OtpDelivery : after the transaction commits
+OtpDelivery --> OtpSender
+OtpDelivery --> AuditLog : on failure
+OtpSender <|.. SmtpOtpSender
+OtpSender <|.. ConsoleOtpSender
+SmtpOtpSender --> OtpEmail
+SmtpOtpSender --> JMS
+OtpService ..> OI
+@enduml

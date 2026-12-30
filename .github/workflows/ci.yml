@@ -1,0 +1,122 @@
+# ======================================================================================
+# ci.yml: on every push to main and every pull request, build FortPay and run ALL tests plus the
+# code-quality checks (Checkstyle, PMD, CPD, SpotBugs) with one command: mvn verify.
+# Testcontainers starts PostgreSQL, stripe-mock and friends in Docker, which GitHub's Ubuntu runners have.
+# Security scans live in security.yml, the running-app scan in dast.yml, releases in release.yml.
+# ======================================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow can only READ the repository. Jobs ask for more only if they need it.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, still-running build.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # don't leave the job's GitHub token in .git/config for later steps
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build, test and check the code
+        run: mvn -B verify
+
+      - name: Keep the test reports and the SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-reports
+          path: |
+            target/surefire-reports/
+            target/classes/META-INF/sbom/application.cdx.json
+          retention-days: 14
+
+  # Part 4: the SIEM alerter (Python) and the Sigma rules. check-rules parses and converts every rule, so a broken
+  # rule fails the pull request instead of silently never alerting.
+  siem:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: siem/alerter
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -r requirements.txt pytest==9.2.0 ruff==0.17.8
+
+      - name: Lint, test and convert every rule
+        run: |
+          ruff check --config ../../ruff.toml .
+          python -m pytest -q tests
+          RULES_DIR=../rules python -m alerter check-rules
+
+  fraud-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: fraud-model
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -r requirements-dev.txt
+
+      # The tests train a small model from scratch and check the committed model's scores and the shared contract file.
+      - name: Lint and test
+        run: |
+          ruff check --config ../ruff.toml .
+          python -m pytest -q tests
+
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra/terraform/aws
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+
+      # No AWS account is used: `terraform test` runs every check against a mocked AWS provider.
+      - name: Format, validate and test
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test

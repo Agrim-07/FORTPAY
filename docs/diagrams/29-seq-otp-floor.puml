@@ -1,0 +1,22 @@
+@startuml
+!include common.iuml
+title PT-08: "send me a code" takes the same time whoever asks
+actor Caller as C
+participant AuthController as AC
+participant AuthService as A
+participant ResponseTimeFloor as F
+participant OtpService as O
+database PostgreSQL as DB
+C -> AC : POST /api/auth/otp/request {email}
+AC -> A : requestCode(email)
+A -> F : run(sendCodeIfRegistered)
+F -> F : started = nanoTime()
+alt email registered
+  F -> O : issue(email)
+  O -> DB : count + INSERT code + audit (about 6 ms)
+else unknown email
+  F -> DB : find user: none (about 3 ms)
+end
+F -> F : sleep(100 ms - elapsed)
+C <-- AC : 202 "If this email can sign in, a code is on its way"\n(medians 106.3 ms for both kinds, measured)
+@enduml

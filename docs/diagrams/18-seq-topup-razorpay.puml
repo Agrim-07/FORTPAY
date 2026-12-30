@@ -1,0 +1,36 @@
+@startuml
+!include common.iuml
+title Add money with Razorpay: gateway call outside the transaction, webhook credits the wallet
+actor User
+participant TopUpController as TC
+participant TopUpService as TS
+participant IdempotencyService as I
+participant RazorpayGateway as RG
+participant "Razorpay API\n(test mode)" as API
+database PostgreSQL as DB
+participant WebhookController as WC
+participant RazorpayWebhook as RW
+participant WebhookService as WS
+User -> TC : POST /api/topups {amountPaise} + Idempotency-Key
+TC -> TS : create()
+TS -> TS : check limit
+TS -> I : findFinished(key)  (read only)
+alt key already finished
+  TS --> TC : stored answer (Idempotent-Replayed: true)
+else new key
+  TS -> RG : createOrder(topUpId, amount, hashed key)
+  RG -> API : POST /v1/orders (Basic auth, timeouts 3 s / 10 s)
+  API --> RG : {"id":"order_..."}
+  TS -> DB : [short tx] claim key, INSERT payment_intents (RAZORPAY, order_...), save answer
+  TC --> User : 201 {id, provider, gatewayOrderId, CREATED}
+end
+note over User, API : user pays on Razorpay Checkout (test card / UPI)
+API -> WC : POST /api/webhooks/razorpay\nX-Razorpay-Signature, X-Razorpay-Event-Id
+WC -> RW : isAuthentic(headers, raw body)  HMAC-SHA256
+WC -> RW : parse() -> GatewayEvent(RAZORPAY, CAPTURED, order_..., amount, INR)
+WC -> WS : apply(event)  [tx]
+WS -> DB : INSERT webhook_events (RAZORPAY, event id) ON CONFLICT DO NOTHING
+WS -> DB : SELECT intent WHERE provider=RAZORPAY AND order=... FOR UPDATE
+WS -> DB : amount + currency match -> ledger post, mark CAPTURED
+WC --> API : 200 {"outcome":"CREDITED"}
+@enduml

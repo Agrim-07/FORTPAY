@@ -1,0 +1,27 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 4: the risk model is slow or down: fail open to the rules, and the SIEM notices
+actor "User" as U
+participant "FraudEngine\n.decide" as E
+participant "HttpRiskScorer\n.score" as H
+participant "fraud-model" as M
+participant "AuditLog\n.signal" as AU
+participant "logs/audit.json\n-> Filebeat -> ES" as F
+participant "alerter\n(every 30 s)" as AL
+U -> E : (through FraudScreen) a Rs 800 payment
+E -> E : rules: no hit
+E -> H : score(signals)
+H -> M : POST /score
+M -->x H : no answer within 300 ms\n(read timeout -> ResourceAccessException)
+H -> H : catch RestClientException
+H -> AU : signal(FRAUD_SCORE_UNAVAILABLE, null, null,\n"why=ResourceAccessException")
+AU -> F : JSON line only (log-only event: no table row)
+H --> E : OptionalDouble.empty()
+E --> U : decision on rules alone: ALLOW, score=null\n(the payment goes through)
+note over E, H : Same path for a 500 answer or a score outside 0..1 ("bad answer").\nThe daily cap and velocity rules still hold the worst case.
+AL -> F : count FRAUD_SCORE_UNAVAILABLE in the last 5 min
+AL -> AL : 3 or more: "FortPay risk model outage\n(transfers checked by rules only)", medium, T1562
+AL --> U : (to the responder) alert email; PB-03 step 2.3: check the fraud-model container
+@enduml

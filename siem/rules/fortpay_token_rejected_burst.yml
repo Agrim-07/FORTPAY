@@ -1,0 +1,29 @@
+title: FortPay burst of rejected access tokens from one IP
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a09
+status: test
+description: >
+  30 or more rejected or missing access tokens from one IP within 1 minute: someone is trying forged, stolen or
+  expired tokens, or scanning the API for open endpoints. Closes ISSUE-011. Playbook PB-02 if the tokens are
+  well-formed and signed (the JWT key may have leaked).
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1550/001/
+  - https://attack.mitre.org/techniques/T1595/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_token_rejected
+  group-by:
+    - source.ip
+  timespan: 1m
+  condition:
+    gte: 30
+falsepositives:
+  - A misconfigured client in a retry loop
+  - The OWASP ZAP or pentest scripts in this repo (they send hundreds of such requests)
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595
+  - attack.t1550.001

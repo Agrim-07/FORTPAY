@@ -1,0 +1,73 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 8: saved cards (package card) and how a top-up uses them
+interface CardTokens {
+  +provider() : Provider
+  +describe(token) : CardDetails
+}
+class StripeCardTokens <<final>> {
+  -http : GatewayHttp
+  -client : RestClient
+  +describe(token) : CardDetails
+}
+class FakeCardTokens {
+  -TEST_CARDS : Map
+  +describe(token) : CardDetails
+}
+class NoCardTokens {
+  +describe(token) : throws 400\nsaved_cards_not_supported
+}
+CardTokens <|.. StripeCardTokens : provider=stripe
+CardTokens <|.. FakeCardTokens : provider=fake
+CardTokens <|.. NoCardTokens : provider=razorpay
+class CardService {
+  -TOKEN_SHAPE = pm_[A-Za-z0-9_]{3,100}
+  -MAX_CARDS = 5
+  +save(userId, token, ip) : SavedCard
+  +list(userId) : List<SavedCard>
+  +remove(userId, cardId, ip)
+  +tokenFor(userId, cardId) : String
+}
+class SavedCardRepository {
+  +insert(userId, provider, token, details, now)
+  +listFor(userId)
+  +tokenFor(userId, cardId, provider) : Optional<String>
+  +delete(userId, cardId) : boolean
+  +deleteAllOf(userId) : int
+}
+class CardController {
+  POST /api/cards
+  GET /api/cards
+  DELETE /api/cards/{cardId}
+}
+class "CardDetails <<record>>" as CD {
+  brand, last4, expMonth, expYear
+}
+class "SavedCard <<record>>" as SC {
+  id, brand, last4, expMonth, expYear, createdAt
+  (no token)
+}
+class SecretCipher {
+  AES-256-GCM (part 1)
+  associated data saved-card:<id>
+}
+class TopUpAdmission {
+  +cardToken(userId, request) : String or null
+}
+class "OrderRequest <<record>>" as OR {
+  topUpId, amountPaise, idempotencyKey, cardToken
+}
+class StripeGateway {
+  +createOrder(OrderRequest)
+}
+CardController --> CardService
+CardService --> CardTokens
+CardService --> SavedCardRepository
+SavedCardRepository --> SecretCipher
+CardTokens ..> CD
+SavedCardRepository ..> SC
+TopUpAdmission --> CardService : tokenFor
+TopUpAdmission ..> OR : cardToken
+OR <.. StripeGateway : payment_method + confirm=true
+@enduml

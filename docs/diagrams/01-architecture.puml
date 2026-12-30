@@ -1,0 +1,28 @@
+@startuml
+!pragma layout smetana
+!include common.iuml
+title FortPay part 1: architecture (one service, one database)
+actor "Wallet user\n(app or curl)" as user
+cloud "Payment gateway\n(test mode)" as gw
+node "FortPay API  (Java 21 + Spring Boot)" as api {
+  rectangle "Rate-limit filter\n(/api/auth/**)" as rl
+  rectangle "Spring Security\n(JWT check, headers)" as sec
+  rectangle "Controllers\nAuth / Profile / Wallet / TopUp / Webhook" as ctl
+  rectangle "Services\nAuth, OTP, MFA, Tokens,\nTransfer, Refund, Idempotency,\nTopUp, Webhook" as svc
+  rectangle "LedgerService\n(only code that moves money)" as led
+  rectangle "AuditLog" as aud
+}
+database "PostgreSQL 16\nusers, tokens, ledger,\nintents, audit" as db
+rectangle "OtpSender\n(console in dev,\nemail later)" as mail
+user --> rl : HTTPS JSON
+rl --> sec
+sec --> ctl
+ctl --> svc
+svc --> led
+svc --> aud
+led --> db : SQL (parameters only)
+aud --> db
+svc --> db
+svc --> mail : 6-digit code
+gw --> ctl : signed webhook\n(HMAC)
+@enduml

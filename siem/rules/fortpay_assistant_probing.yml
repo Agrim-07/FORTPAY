@@ -1,0 +1,26 @@
+title: FortPay assistant being probed with prompt injection
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a32
+status: test
+description: >
+  5 or more questions from one account refused as prompt injection within 10 minutes. One refusal is often a curious
+  customer; a run of them is someone trying wordings until one gets through (the next one may not be caught by the
+  phrase list). Check the account's recent assistant answers and drafts. Playbook PB-04.
+author: FortPay (part 7)
+date: 2026-12-29
+references:
+  - https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+  - https://atlas.mitre.org/techniques/AML.T0051
+correlation:
+  type: event_count
+  rules:
+    - fortpay_assistant_input_refused
+  group-by:
+    - user.id
+  timespan: 10m
+  condition:
+    gte: 5
+falsepositives:
+  - A security tester or a developer trying the assistant
+level: medium
+tags:
+  - attack.initial-access

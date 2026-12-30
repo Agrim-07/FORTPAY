@@ -1,0 +1,63 @@
+# ======================================================================================
+# docker-compose.edge.yml (part 6, Module 6): puts an "edge" in front of FortPay, like a cloud load balancer + WAF:
+#     ./scripts/make-dev-cert.sh            (once: a self-signed certificate for localhost)
+#     docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build --wait
+# - HTTPS on https://localhost:8443 (TLS 1.2/1.3 only); plain HTTP on http://localhost:8080 only answers with a
+#   301 redirect to HTTPS (closes ISSUE-001 locally).
+# - A web application firewall: nginx + ModSecurity v3 + the OWASP Core Rule Set (CRS 4), paranoia level 1, which
+#   blocks requests that look like SQL injection, path traversal, scanners and similar with 403 before FortPay sees them.
+# - The app is no longer published on your machine at all: the edge is the only way in, which is what makes trusting
+#   X-Forwarded-* headers safe (the edge replaces the client's own X-Forwarded-For, edge/proxy_backend.conf.template).
+# - Two app instances share one set of rate limits in Redis (ISSUE-010):
+#     docker compose -f docker-compose.yml -f docker-compose.edge.yml up -d --build --wait --scale app=2
+# ======================================================================================
+services:
+  edge:
+    # OWASP's official image (nginx 1.30.9, CRS 4.32.0), pinned by digest so an updated image can't change the WAF
+    # behind our back. Update deliberately: pull, re-run edge/test_edge.py, then change the digest.
+    image: owasp/modsecurity-crs:nginx-alpine@sha256:9b03c9dc266f944e2383c8ed7d941ad02493cdc931b254122925d54e0861c76d
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      BACKEND: http://app:8080           # Docker's DNS gives every app instance; nginx spreads requests over them
+      NGINX_ALWAYS_TLS_REDIRECT: "on"   # plain HTTP: 301 to HTTPS, nothing else
+      SSL_REDIRECT_PORT: "8443"
+      SERVER_NAME: localhost
+      SERVER_HEADER: ""                 # no "Server: nginx" banner
+      SSL_PROTOCOLS: TLSv1.2 TLSv1.3
+      SSL_OCSP_STAPLING: "off"          # a self-signed certificate has nobody to staple from
+      BLOCKING_PARANOIA: "1"            # CRS level 1: few false alarms; raise only after tuning (docs: PDF 10)
+      ANOMALY_INBOUND: "5"              # one "critical" match (score 5) is enough to block
+      MODSEC_AUDIT_LOG_FORMAT: JSON     # each blocked request is one JSON line in `docker compose logs edge`
+      MODSEC_RESP_BODY_ACCESS: "off"    # FortPay answers JSON only; scanning responses costs time and finds nothing
+    volumes:
+      - ./edge/certs/server.crt:/etc/nginx/conf/server.crt:ro
+      - ./edge/certs/server.key:/etc/nginx/conf/server.key:ro
+      - ./edge/proxy_backend.conf.template:/etc/nginx/templates/includes/proxy_backend.conf.template:ro
+      - ./edge/cors.conf.template:/etc/nginx/templates/includes/cors.conf.template:ro
+      - ./edge/rules:/opt/modsecurity/rules/before-crs:ro
+    ports:
+      - "127.0.0.1:8080:8080"           # HTTP, redirect only
+      - "127.0.0.1:8443:8443"           # HTTPS
+
+  redis:
+    image: redis:8.2-alpine
+    # Reachable only inside Docker. A real deployment uses ElastiCache with TLS and an auth token
+    # (infra/terraform/aws/data.tf); this local copy has neither.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb",
+              "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  app:
+    ports: !reset []                    # only the edge can reach the app now
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      SERVER_FORWARD_HEADERS_STRATEGY: native   # trust X-Forwarded-For/Proto: only the edge can send them now
+      FORTPAY_RATE_STORE: redis
+      FORTPAY_REDIS_URL: redis://redis:6379

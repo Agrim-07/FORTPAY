@@ -1,0 +1,30 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 4: Mumbai, then Frankfurt a minute later (impossible travel)
+actor "Owner\n203.0.113.10" as O
+actor "Attacker\n198.51.100.10" as X
+participant "AuthService\n.loggedIn" as S
+participant "AuditLine\n.fields" as W
+participant "CidrGeoLocator\n.locate" as G
+database Elasticsearch as ES
+participant "Engine\n(DistinctRule)" as E
+participant "travel\n.describe" as T
+O -> S : login with email code
+S -> W : LOGIN_SUCCEEDED, user u-7, ip 203.0.113.10
+W -> G : locate(203.0.113.10)
+G --> W : 203.0.113.0/26 -> IN, Mumbai, 19.0760, 72.8777
+W --> ES : (via file + Filebeat) source.geo.country_iso_code IN
+X -> S : login with a code read from the owner's inbox
+S -> W : LOGIN_SUCCEEDED, user u-7, ip 198.51.100.10
+W -> G : locate(198.51.100.10)
+G --> W : 198.51.100.0/25 -> DE, Frankfurt, 50.1109, 8.6821
+W --> ES : source.geo.country_iso_code DE
+E -> ES : distinct_search: event.action:LOGIN_SUCCEEDED, last 7200 s\nterms user.id > cardinality(country) + newest event per country
+ES --> E : bucket u-7: distinct 2 (DE, IN), newest events with geo
+E -> E : distinct_alerts: 2 >= 2 -> Alert
+E -> T : describe(newest = Frankfurt, older = Mumbai)
+T --> E : route "Mumbai -> Frankfurt", distance_km, minutes_apart,\nimplied_speed_kmh (haversine; at least 1 minute)
+E -> E : notify: email + alerts index
+@enduml

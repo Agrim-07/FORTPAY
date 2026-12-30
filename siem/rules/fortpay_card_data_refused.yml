@@ -1,0 +1,23 @@
+title: FortPay refused a card number
+id: 3e8b6c2d-9f41-4a6e-b7d0-5a2c8e1f9b63
+status: test
+description: >
+  A request to FortPay's API carried something that looks like a payment card number (13 to 19 digits that pass the
+  Luhn check) and was refused before it could be stored. Usually a customer pasting their card into a transfer note
+  or the assistant; many in a short time from one address can be a tool testing stolen cards against the wrong API.
+  The number itself is never logged. Playbook PB-05.
+author: FortPay (part 8)
+date: 2026-12-29
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: CARD_DATA_REFUSED
+  condition: selection
+fields: [source.ip, fortpay.detail]
+falsepositives:
+  - A 13 to 19 digit number that isn't a card but passes the checksum (an order or reference number pasted into a note)
+level: low
+tags:
+  - attack.collection

@@ -1,0 +1,44 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title FortPay after part 5: a fraud check before every transfer (new in green)
+actor "Wallet user\n(or attacker with a stolen session)" as U
+node "FortPay (Spring Boot)" {
+  component "WalletController\nPOST /api/transfers\n+ X-Device-Id, X-Step-Up-Code" as WC
+  component "TransferService\n1 idempotent replay?\n2 admit + screen\n3 move money\n4 remember device" as TS
+  component "TransferAdmission\nfrozen? amount cap?\nrecipient exists?" as ADM
+  component "FraudScreen\nsignals -> engine -> hold\n-> ALLOW / CHALLENGE / BLOCK" as FS #D5F5E3
+  component "SignalCollector\n+ FraudQueries\n(11 signals from SQL)" as SIG #D5F5E3
+  component "FraudEngine\n5 FraudRules + RiskScorer\nstrictest verdict wins" as ENG #D5F5E3
+  component "BlockHold\n24 h after a refusal:\nALLOW -> CHALLENGE" as HOLD #D5F5E3
+  component "StepUpVerifier\nauthenticator on 24 h+\nTotpVerifier (part 1)" as STEP #D5F5E3
+  component "LedgerService\n(part 1)" as LED
+  component "AuditLog\nline after COMMIT" as AUD
+}
+node "fraud-model (Python, Compose network only)" #D5F5E3 {
+  component "FastAPI service.py\nPOST /score, GET /health" as API
+  component "model.joblib\nHistGradientBoosting v2" as MOD
+}
+database "PostgreSQL 16\njournal_entries, accounts\naudit_events, known_devices (new)\nusers.totp_enabled_at (new)" as DB
+node "SIEM (part 4)" {
+  component "Filebeat -> Elasticsearch\nalerter: 22 Sigma rules\n(+6: fraud spike, step-up\nguessing, model outage)" as SIEM
+}
+U --> WC : JSON + Bearer JWT
+WC --> TS
+TS --> ADM
+ADM --> FS
+FS --> SIG
+SIG --> DB : read-only SELECTs
+FS --> ENG
+ENG --> API : HTTP JSON, 300 ms timeout
+API --> MOD
+FS --> HOLD
+HOLD --> DB : FRAUD_BLOCKED in last 24 h?
+FS --> STEP
+STEP --> DB : totp_enabled_at, claim time step
+TS --> LED : only after ALLOW or a passed step-up
+LED --> DB
+FS --> AUD : FRAUD_CHALLENGED / BLOCKED\nSTEP_UP_PASSED / FAILED
+AUD --> DB
+AUD ..> SIEM : logs/audit.json
+@enduml

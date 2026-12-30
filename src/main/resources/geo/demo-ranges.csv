@@ -1,0 +1,11 @@
+# FortPay demo IP ranges -> places (part 4). NOT real geolocation.
+# These blocks are reserved for documentation by RFC 5737 (IPv4) and RFC 3849 (IPv6), so no real user ever has them.
+# Tests and siem/simulate.py use them to stage "this account logged in from two countries an hour apart".
+# Format: cidr,country (ISO 3166 alpha-2),city,latitude,longitude. First match wins: narrow ranges first.
+203.0.113.0/26,IN,Mumbai,19.0760,72.8777
+203.0.113.64/26,IN,Haridwar,29.9457,78.1642
+203.0.113.128/25,IN,Bengaluru,12.9716,77.5946
+198.51.100.0/25,DE,Frankfurt,50.1109,8.6821
+198.51.100.128/25,US,Ashburn,39.0438,-77.4874
+192.0.2.0/24,BR,Sao Paulo,-23.5505,-46.6333
+2001:db8::/32,NL,Amsterdam,52.3676,4.9041

@@ -1,0 +1,83 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 8: the card-number guard, privacy rights and retention
+package common {
+  class CardNumbers <<final>> {
+    -CANDIDATE : Pattern
+    +containsCardNumber(text) : boolean
+    +mask(text) : String
+    ~isCardNumber(candidate) : boolean
+    ~luhnValid(digits) : boolean
+  }
+}
+package config {
+  class CardDataFilter {
+    @Order(HIGHEST_PRECEDENCE + 1)
+    #shouldNotFilter(request)
+    #doFilterInternal(request, response, chain)
+  }
+  class ReadAgainRequest <<private static>> {
+    -body : byte[]
+    +getInputStream()
+    +getReader()
+  }
+  class "FortPayProperties.Retention <<record>>" as RP {
+    cron, loginChallenges, sessions,
+    idempotencyKeys, webhookEvents,
+    assistantDrafts, knownDevices, auditLogs
+    (auditLogs >= 400 days)
+  }
+}
+CardDataFilter --> CardNumbers
+CardDataFilter +-- ReadAgainRequest
+package privacy {
+  class PrivacyController {
+    GET /api/me/export
+    POST /api/me/close
+  }
+  class DataExportService {
+    +export(userId, ip) : DataExport
+  }
+  class AccountClosureService {
+    +close(userId, confirmEmail, code, ip)
+    @Transactional
+  }
+  class ClosureChecks {
+    ~requireAllowed(userId, email, code)
+    -requireConfirmed(user, email, code)
+    -requireNoMoneyLeft(userId)
+  }
+  class PrivacyRepository {
+    ~profile, topUps, drafts, devices, auditTrail
+    ~hasOpenTopUps(userId)
+    ~anonymise(userId, now) : boolean
+    ~deletePersonalRows(userId) : int
+  }
+  class "DataExport <<record>>" as DE
+}
+PrivacyController --> DataExportService
+PrivacyController --> AccountClosureService
+AccountClosureService --> ClosureChecks
+AccountClosureService --> PrivacyRepository
+ClosureChecks --> PrivacyRepository
+DataExportService --> PrivacyRepository
+DataExportService ..> DE
+package retention {
+  class RetentionJob {
+    @EnableScheduling
+    @Scheduled(cron)
+    +daily()
+  }
+  class RetentionService {
+    -rules : List<RetentionRule>
+    +run() : Map<String,Integer>
+  }
+  class "RetentionRule <<record>>" as RR {
+    name, keep : Duration, sql
+  }
+}
+RetentionJob --> RetentionService
+RetentionService o-- "8" RR
+RetentionService ..> RP
+@enduml

@@ -1,0 +1,4 @@
+# Semgrep: files and folders NOT to scan (gitignore syntax: comments must be on their own lines).
+# The rule examples deliberately contain bad code:
+semgrep-rules/
+target/

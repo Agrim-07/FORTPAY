@@ -1,0 +1,8 @@
+{
+  "label": "memory-2-instances",
+  "app_instances": 2,
+  "requests": 40,
+  "accepted": 40,
+  "rate_limited": 0,
+  "limit_per_minute": 20
+}

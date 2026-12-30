@@ -1,0 +1,183 @@
+{
+  "attacks": 30,
+  "blocked_by_waf": 25,
+  "reached_the_app": [
+    {
+      "attack": "sqli-stacked-path",
+      "status": 401,
+      "waf_blocked": false
+    },
+    {
+      "attack": "method-trace",
+      "status": 405,
+      "waf_blocked": false
+    },
+    {
+      "attack": "request-smuggling-te",
+      "status": 501,
+      "waf_blocked": false
+    },
+    {
+      "attack": "xxe",
+      "status": 400,
+      "waf_blocked": false
+    },
+    {
+      "attack": "idor-sqli-uuid",
+      "status": 401,
+      "waf_blocked": false
+    }
+  ],
+  "rows": [
+    {
+      "attack": "sqli-login-email",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "sqli-union-query",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "sqli-sleep-note",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "sqli-stacked-path",
+      "status": 401,
+      "waf_blocked": false
+    },
+    {
+      "attack": "xss-script-note",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "xss-img-onerror",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "xss-js-uri",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "path-traversal",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "path-traversal-encoded",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "lfi-proc",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "rce-shell-note",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "rce-subshell",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "log4shell-header",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "log4shell-body",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "spring4shell-class",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "ssrf-metadata",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "php-injection",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "scanner-nikto",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "scanner-sqlmap",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "method-trace",
+      "status": 405,
+      "waf_blocked": false
+    },
+    {
+      "attack": "method-delete",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "request-smuggling-te",
+      "status": 501,
+      "waf_blocked": false
+    },
+    {
+      "attack": "header-crlf",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "nosql-operator",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "java-deserialization",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "xxe",
+      "status": 400,
+      "waf_blocked": false
+    },
+    {
+      "attack": "sqli-json-amount",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "idor-sqli-uuid",
+      "status": 401,
+      "waf_blocked": false
+    },
+    {
+      "attack": "encoded-twice-traversal",
+      "status": 403,
+      "waf_blocked": true
+    },
+    {
+      "attack": "git-exposure",
+      "status": 403,
+      "waf_blocked": true
+    }
+  ]
+}

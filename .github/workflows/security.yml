@@ -1,0 +1,127 @@
+# ======================================================================================
+# security.yml: Module 3's static security gates. Each job is one kind of check; a HIGH problem fails the job,
+# and a failed job blocks the pull request (once "required status checks" are switched on for main).
+#   SAST    Semgrep  - dangerous patterns in OUR code (public rule packs + FortPay's own rules in semgrep-rules/)
+#   Secrets Gitleaks - keys/passwords committed anywhere in Git history
+#   SCA     Trivy    - known vulnerabilities (CVEs) in the libraries we ship, read from the CycloneDX SBOM
+#   IaC     Trivy + Checkov - risky settings in the Dockerfile, Compose file and these workflows
+# Results are also uploaded as SARIF, so they appear in the repository's Security > Code scanning tab.
+# Runs weekly too: new CVEs are published every day, even when our code doesn't change.
+# ======================================================================================
+name: Security scans
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "30 21 * * 0"   # Sundays 21:30 UTC = Monday 03:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sast-semgrep:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF to code scanning
+    container:
+      image: semgrep/semgrep:1.190.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check FortPay's own rules still catch their examples
+        run: semgrep --test semgrep-rules/
+      - name: Scan and record every finding (SARIF)
+        run: >
+          semgrep scan --metrics=off
+          --config p/java --config p/owasp-top-ten --config p/secrets --config semgrep-rules/fortpay-rules.yml
+          --sarif --output semgrep.sarif
+      - name: Upload findings to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+      - name: Gate - fail on ERROR-severity findings
+        run: >
+          semgrep scan --metrics=off --error --severity ERROR
+          --config p/java --config p/owasp-top-ten --config p/secrets --config semgrep-rules/fortpay-rules.yml
+
+  secrets-gitleaks:
+    name: Secrets (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0              # the WHOLE history: a key deleted in a later commit is still leaked
+          persist-credentials: false
+      - name: Scan every commit
+        run: >
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1
+
+  sca-trivy:
+    name: Dependencies (Trivy on the SBOM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Build the SBOM (exact library versions that go into the jar)
+        run: mvn -B -DskipTests package
+      - name: Record all known vulnerabilities (SARIF)
+        run: >
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.77.0
+          sbom /src/target/classes/META-INF/sbom/application.cdx.json
+          --format sarif --output /src/trivy-sbom.sarif
+      - name: Upload findings to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-sbom.sarif
+          category: trivy-sbom
+      - name: Gate - fail on HIGH/CRITICAL vulnerabilities that have a fix
+        run: >
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.77.0
+          sbom /src/target/classes/META-INF/sbom/application.cdx.json
+          --severity HIGH,CRITICAL --ignore-unfixed --ignorefile /src/.trivyignore --exit-code 1
+
+  iac:
+    name: IaC and pipeline config (Trivy + Checkov)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Trivy misconfiguration scan (Dockerfiles, Compose, Terraform)
+        run: >
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.77.0
+          config /src --severity HIGH,CRITICAL --ignorefile /src/.trivyignore --exit-code 1
+          --skip-dirs /src/infra/terraform/insecure
+      - name: Checkov (Dockerfile, GitHub Actions workflows, Terraform)
+        run: >
+          docker run --rm -v "$PWD:/src" bridgecrew/checkov:3.4.18
+          --directory /src --config-file /src/.checkov.yaml
+      - name: Lint the workflow files themselves
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color

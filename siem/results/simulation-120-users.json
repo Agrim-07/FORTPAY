@@ -1,0 +1,105 @@
+{
+  "run_at": "2026-12-29T03:19:41.127762+00:00",
+  "normal_users": 120,
+  "normal_requests": 960,
+  "alerts_during_normal_traffic": [],
+  "attacks": 10,
+  "detected": {
+    "impossible_travel": {
+      "rule": "FortPay impossible travel (one account, two countries within 2 hours)",
+      "delay_seconds": 18.7,
+      "techniques": [
+        "T1078"
+      ],
+      "notes": {
+        "source.geo.country_iso_code": "DE,IN",
+        "route": "Mumbai -> Frankfurt",
+        "distance_km": "6564",
+        "minutes_apart": "1",
+        "implied_speed_kmh": "393827"
+      }
+    },
+    "privilege_change": {
+      "rule": "FortPay role changed (privilege change)",
+      "delay_seconds": 18.2,
+      "techniques": [
+        "T1098"
+      ],
+      "notes": {
+        "detail": "by=e8af53e9-093b-4150-8954-964b4bd5f6fd from=CUSTOMER to=SUPPORT"
+      }
+    },
+    "ops_probe": {
+      "rule": "FortPay customer probing the ops API",
+      "delay_seconds": 17.6,
+      "techniques": [
+        "T1068"
+      ],
+      "notes": {
+        "detail": "GET /api/ops/audit"
+      }
+    },
+    "frozen_activity": {
+      "rule": "FortPay frozen account still being used",
+      "delay_seconds": 17.5,
+      "techniques": [
+        "T1078"
+      ],
+      "notes": {}
+    },
+    "token_burst": {
+      "rule": "FortPay burst of rejected access tokens from one IP",
+      "delay_seconds": 18.3,
+      "techniques": [
+        "T1595",
+        "T1550.001"
+      ],
+      "notes": {}
+    },
+    "mass_refund": {
+      "rule": "FortPay mass refund from one account",
+      "delay_seconds": 18.1,
+      "techniques": [
+        "T1657"
+      ],
+      "notes": {}
+    },
+    "otp_bruteforce": {
+      "rule": "FortPay login code brute force from one IP",
+      "delay_seconds": 19.6,
+      "techniques": [
+        "T1110"
+      ],
+      "notes": {}
+    },
+    "mfa_bruteforce": {
+      "rule": "FortPay authenticator code guessing",
+      "delay_seconds": 19.2,
+      "techniques": [
+        "T1110"
+      ],
+      "notes": {}
+    },
+    "webhook_forgery": {
+      "rule": "FortPay forged payment webhooks",
+      "delay_seconds": 17.6,
+      "techniques": [
+        "T1565.002"
+      ],
+      "notes": {}
+    },
+    "refresh_reuse": {
+      "rule": "FortPay refresh token used twice (stolen session)",
+      "delay_seconds": 18.5,
+      "techniques": [
+        "T1550.001"
+      ],
+      "notes": {
+        "detail": "all sessions revoked"
+      }
+    }
+  },
+  "missed": [],
+  "alerts_total": 10,
+  "alerts_not_from_an_attack": []
+}

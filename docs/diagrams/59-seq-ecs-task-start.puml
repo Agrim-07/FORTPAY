@@ -1,0 +1,28 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 5 (as designed in Terraform, NOT deployed): ECS starts a FortPay task with least privilege
+participant "ECS service\n(desired_count 2)" as S
+participant "Execution role\n(iam.tf)" as EX
+participant "ECR\nfortpay/app@sha256:..." as ECR
+participant "Secrets Manager" as SM
+participant "KMS data key" as K
+participant "Task: risk-model\n(uid 10002)" as M
+participant "Task: app\n(uid 10001)" as A
+participant "ALB target group" as TG
+S -> EX : assume role (aws:SourceAccount = this account)
+EX -> ECR : GetAuthorizationToken, BatchGetImage,\nGetDownloadUrlForLayer (our 2 repos only)
+ECR -> K : decrypt image layers (kms:ViaService = ecr)
+EX -> SM : GetSecretValue x 7 (jwt-key, otp-pepper, totp key,\nwebhook key, gateway key, Redis token, RDS password)
+SM -> K : Decrypt (kms:ViaService = secretsmanager)
+S -> M : start: read-only root fs, drop ALL capabilities
+M --> S : health check: GET localhost:8000/health
+S -> A : start after risk-model is HEALTHY;\nsecrets as env vars, DB_URL sslmode=require,\nFORTPAY_REDIS_URL rediss://..., /tmp the only writable path
+A -> A : RateLimitConfig: kind=redis -> RedisRateLimiters\n(AUTH token, TLS; a wrong token fails start-up)
+S -> TG : register task IP:8080
+TG -> A : GET /actuator/health
+A --> TG : 200 -> traffic flows
+note over A : The task role (what the running code could use) has NO permissions.\nA taken-over app holds no AWS access (threat T84).
+note over S, TG : `terraform test` (mocked AWS) checks the policy, the containers' settings and the service;\nonly a real deployment would prove AWS behaves as described.
+@enduml

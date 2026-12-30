@@ -1,0 +1,26 @@
+title: FortPay fraud spike (many refused transfers)
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a18
+status: test
+description: >
+  5 or more transfers refused by the fraud check within 10 minutes, across all users. One refusal is the check doing
+  its job; a burst means something bigger (many accounts taken over at once, or a script). Grouped by event.action,
+  so all refusals count together. Playbook PB-03.
+author: FortPay (part 5)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1657/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_fraud_blocked
+  group-by:
+    - event.action
+  timespan: 10m
+  condition:
+    gte: 5
+falsepositives:
+  - A model update that scores too high (check the model version and the score in fortpay.detail)
+level: high
+tags:
+  - attack.impact
+  - attack.t1657

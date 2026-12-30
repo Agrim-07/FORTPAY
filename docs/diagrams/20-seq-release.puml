@@ -1,0 +1,27 @@
+@startuml
+!include common.iuml
+title Release: scan, SBOM, push, keyless signing
+actor Maintainer
+participant "GitHub Actions\nrelease.yml" as GA
+participant Trivy
+participant Syft
+database "ghcr.io" as REG
+participant "GitHub OIDC" as OIDC
+participant "Sigstore Fulcio" as F
+participant "Sigstore Rekor" as R
+Maintainer -> GA : git push tag v0.2.0
+GA -> GA : mvn verify (all tests + checks)
+GA -> GA : docker build
+GA -> Trivy : image scan (HIGH/CRITICAL with fix?)
+alt vulnerable
+  Trivy --> GA : exit 1 -> release stops, nothing published
+end
+GA -> Syft : image -> image.cdx.json (SBOM)
+GA -> REG : docker push -> digest sha256:...
+GA -> OIDC : identity token (this repo, this workflow, this tag)
+GA -> F : token -> 10-minute signing certificate
+GA -> REG : cosign sign (signature stored next to the image)
+GA -> REG : cosign attest --type cyclonedx (signed SBOM)
+GA -> R : signature recorded in the public transparency log
+GA -> GA : gh release create + both SBOMs
+@enduml

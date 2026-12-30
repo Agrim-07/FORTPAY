@@ -1,0 +1,44 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 5: the risk model (fraud-model/, Python) and the contract shared with Java
+package fraud_model {
+  class "features.py" as F #D5F5E3 {
+    FEATURES : 11 names (camelCase, fixed order)
+    class TransferSignals(BaseModel)
+      extra="forbid", camelCase aliases
+    +as_row() : list[float]
+  }
+  class "synthetic.py" as S #D5F5E3 {
+    FRAUD_SHARE = 0.03
+    PATTERNS = takeover, velocity, scam
+    +generate(n, seed) : Dataset
+    -_row(rng, pattern)
+  }
+  class "train.py" as T #D5F5E3 {
+    TRANSFERS = 120,000, SEED = 7
+    THRESHOLDS 0.5 / 0.85
+    +train() : (model, metrics)
+    +evaluate() / +at_threshold()
+  }
+  class "service.py" as SV #D5F5E3 {
+    lifespan: joblib.load(MODEL_PATH) once
+    POST /score -> {score, modelVersion}
+    GET /health
+  }
+}
+class "model/model.joblib\n(pickle: only the copy\nbuilt into the image)" as J <<file>>
+class "model/metrics.json\nmodel/MODEL-CARD.md" as M <<file>>
+class "contract/example-signals.json" as C <<file>>
+class "Java: TransferSignals record\nHttpRiskScorer" as JAVA
+S ..> F : FEATURES order
+T --> S : generate 120,000
+T ..> J : joblib.dump
+T ..> M : metrics
+SV --> J : load at start-up
+SV --> F : validates body (422 if wrong)
+JAVA --> SV : POST /score (JSON)
+C <.. JAVA : HttpRiskScorerTest\nfield names
+C <.. F : test_features.py
+note right of T : HistGradientBoostingClassifier\nvs LogisticRegression baseline\n80/20 stratified split
+@enduml

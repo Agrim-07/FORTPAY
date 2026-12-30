@@ -1,0 +1,43 @@
+@startuml
+!include common.iuml
+title Sign up and log in (email code, optional authenticator app)
+actor User
+participant AuthController as C
+participant AuthService as A
+participant UserRegistration as R
+participant OtpService as O
+participant MfaService as M
+participant TokenService as T
+database PostgreSQL as DB
+User -> C : POST /api/auth/register {email, displayName}
+C -> A : register()
+A -> R : registerIfNew()  [tx]
+R -> DB : INSERT users, INSERT accounts (wallet)
+A -> O : issue(email)  [tx]
+O -> DB : count codes in last 15 min (max 3)
+O -> DB : INSERT otp_challenges (HMAC of code)
+O -> User : 6-digit code by email (console in dev)
+C --> User : 202 "If this email can sign in..."
+User -> C : POST /api/auth/otp/verify {email, code}
+C -> A : verifyCode()
+A -> O : verify()  [tx]
+O -> DB : SELECT latest open code FOR UPDATE
+O -> O : attempts < 5? constant-time compare
+alt wrong code
+  O -> DB : attempts + 1 (committed)
+  A --> C : 401 invalid_code
+else right code, no authenticator
+  O -> DB : consumed_at = now
+  A -> T : issueFor(userId)
+  T -> DB : INSERT refresh_tokens (hash, new family)
+  C --> User : 200 {accessToken (JWT, 10 min), refreshToken}
+else right code, authenticator on
+  A -> M : start(userId)
+  M -> DB : INSERT mfa_challenges (hash of ticket)
+  C --> User : 200 {mfaRequired: true, mfaToken}
+  User -> C : POST /api/auth/mfa/verify {mfaToken, code}
+  C -> A : verifyMfa() -> M.verify() -> TotpVerifier
+  A -> T : issueFor(userId)
+  C --> User : 200 {accessToken, refreshToken}
+end
+@enduml

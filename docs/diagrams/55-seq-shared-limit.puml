@@ -1,0 +1,33 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 1: one IP, two app instances, one shared login limit (20 a minute): the 21st request gets 429
+actor "Client\n(one IP)" as C
+participant "edge\nnginx + WAF" as E
+participant "app #1\nRateLimitInterceptor\n.preHandle" as A1
+participant "app #2\nRateLimitInterceptor\n.preHandle" as A2
+participant "RedisRateLimiter\n.tryConsume\n-> withRedis" as RL
+participant "Redis\nfortpay:rl:auth:\n20per60s:ip:<IP>" as R
+C -> E : POST /api/auth/otp/request (HTTPS)
+E -> E : CRS: nothing suspicious\nX-Forwarded-For := real IP
+E -> A1 : HTTP (round-robin)
+A1 -> A1 : policy "auth" counts POST;\nkeyOf = "ip:" + ClientIp.of(request)
+A1 -> RL : tryConsume("ip:<IP>")
+RL -> RL : circuit.isOpen()? no
+RL -> R : GET bucket (create from the\nsupplier if missing)
+RL -> R : write back with compare-and-swap\n(retry if another instance changed it)
+R --> RL : ok: 19 tokens left
+RL -> RL : circuit.recordSuccess()
+RL --> A1 : true
+A1 --> C : 202 (controller ran)
+... requests 2 to 20, spread over both instances, all take from the SAME bucket ...
+C -> E : request 21
+E -> A2 : HTTP
+A2 -> RL : tryConsume("ip:<IP>")  (app #2's own RedisRateLimiter)
+RL -> R : GET bucket: 0 tokens
+R --> RL : no token (nothing written)
+RL --> A2 : false
+A2 --> C : 429 + Retry-After: 3\n{"error":"rate_limited",...}\n(controller never runs)
+note over A1, R : Measured: 40 requests, 2 instances. Memory store: 40 accepted (20 per instance).\nRedis store: 20 accepted, 20 refused (edge/results/shared-limit-*.json).
+@enduml

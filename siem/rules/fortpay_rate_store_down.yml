@@ -1,0 +1,26 @@
+title: FortPay rate-limit store down (limits are per instance)
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a30
+status: test
+description: >
+  An app instance could not reach Redis and is counting rate limits in its own memory. Each instance logs this once
+  per outage (every 10 seconds while it lasts). Login, webhook and money limits still work, but with N instances an
+  attacker gets up to N times the allowance (ISSUE-010's old weakness) until Redis is back. Knocking the store over
+  first is a known way to weaken brute-force protection, so check for a login burst at the same time.
+author: FortPay (part 6)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1562/
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: RATE_STORE_UNAVAILABLE
+  condition: selection
+fields: [fortpay.detail]
+falsepositives:
+  - A planned Redis restart or failover
+level: medium
+tags:
+  - attack.defense-evasion
+  - attack.t1562

@@ -1,0 +1,38 @@
+# ======================================================================================
+# Gitleaks settings (Module 3, secret scanning). We keep ALL of Gitleaks' built-in rules and add a short,
+# reviewed allowlist. Every entry matches a value that announces itself as fake, never a file or folder:
+# allowlisting a whole path would also hide a REAL key that someone later pastes into that file.
+# ======================================================================================
+title = "FortPay gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Self-declared fake keys: base64 of 'TEST-ONLY-fake...' (tests) and 'DEV-ONLY-fake...' (dev profile)"
+regexes = [
+    '''^VEVTVC1PTkxZLWZha2U''',
+    '''^REVWLU9OTFktZmFrZS''',
+]
+
+[[allowlists]]
+description = "Made-up gateway keys in unit tests and Semgrep rule examples (no real account has these)"
+regexes = [
+    '''^(sk|rk|rzp)_(test|live)_unitTest\w*$''',
+    '''^(sk|rk|rzp)_(test|live)_51AbCdEfGhIjKlMn$''',
+    '''^(sk|rzp)_live_RealMoney$''',
+]
+
+[[allowlists]]
+description = "Idempotency-Key header values in docs and guides: request ids the client makes up, never secrets (part 4: first scan of git history flagged two)"
+regexTarget = "line"
+regexes = [
+    '''Idempotency-Key: [A-Za-z0-9-]+''',
+]
+
+[[allowlists]]
+description = "Part 6: the two planted secrets in infra/terraform/insecure (mistakes M6 and M14, a teaching example); both say they are fake"
+regexes = [
+    '''FortPay-Demo-Only-1''',
+    '''ZmFrZS1kZW1vLWtleS1ub3QtYS1yZWFsLXNlY3JldA==''',
+]

@@ -1,0 +1,73 @@
+{
+  "steps": [
+    {
+      "step": "register",
+      "status": 202,
+      "expected": 202,
+      "waf_blocked": false
+    },
+    {
+      "step": "profile",
+      "status": 200,
+      "expected": 200,
+      "waf_blocked": false
+    },
+    {
+      "step": "top-up",
+      "status": 201,
+      "expected": 201,
+      "waf_blocked": false
+    },
+    {
+      "step": "gateway capture (dev)",
+      "status": 200,
+      "expected": 200,
+      "waf_blocked": false
+    },
+    {
+      "step": "wallet",
+      "status": 200,
+      "expected": 200,
+      "waf_blocked": false
+    },
+    {
+      "step": "transfer with a busy note",
+      "status": 201,
+      "expected": 201,
+      "waf_blocked": false
+    },
+    {
+      "step": "same transfer replayed (idempotent)",
+      "status": 201,
+      "expected": 201,
+      "waf_blocked": false
+    },
+    {
+      "step": "refund",
+      "status": 201,
+      "expected": 201,
+      "waf_blocked": false
+    },
+    {
+      "step": "authenticator setup",
+      "status": 200,
+      "expected": 200,
+      "waf_blocked": false
+    },
+    {
+      "step": "Rs 3,000 first payment, held by the fraud check (the APP's own 403, not the WAF's)",
+      "status": 403,
+      "expected": 403,
+      "waf_blocked": false,
+      "error": "transfer_blocked"
+    },
+    {
+      "step": "logout",
+      "status": 204,
+      "expected": 204,
+      "waf_blocked": false
+    }
+  ],
+  "waf_blocked": 0,
+  "unexpected": []
+}

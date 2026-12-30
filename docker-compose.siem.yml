@@ -1,0 +1,93 @@
+# ======================================================================================
+# docker-compose.siem.yml (part 4, Module 5): adds the SIEM next to FortPay. Run from the repo root:
+#     docker compose -f docker-compose.yml -f docker-compose.siem.yml up -d --build --wait
+# - Elasticsearch stores the audit events; Kibana shows them (http://localhost:5601).
+# - Filebeat tails the app's JSON audit log (a shared volume) and ships every line to Elasticsearch.
+# - The alerter runs the Sigma rules in siem/rules/ every 30 s and emails alerts to Mailpit (http://localhost:8025).
+# Needs about 3 GB of free RAM (Elasticsearch alone takes 1 GB of heap).
+# LOCAL DEMO ONLY: Elasticsearch security is OFF and the ports are published on 127.0.0.1 only. A real deployment
+# turns security on (TLS + users), puts the SIEM on its own network that the app can't reach, and keeps it running on
+# a different machine from the app (siem/README.md, "Going to production").
+# ======================================================================================
+services:
+  app:
+    volumes:
+      - audit-logs:/app/logs            # logs/audit.json, also mounted read-only into Filebeat
+    environment:
+      # DEMO ONLY, for siem/simulate.py: trust X-Forwarded-For from private addresses (Docker's network), so the
+      # simulator can make requests "come from" Mumbai or Frankfurt. In production only the load balancer can reach
+      # the app, which is what makes this setting safe there (application-prod.yml).
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+
+  elasticsearch:
+    image: elasticsearch:8.19.9
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"   # demo only, see the header
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes:
+      - siem-data:/usr/share/elasticsearch/data
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      retries: 40
+
+  kibana:
+    image: kibana:8.19.9
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    ports:
+      - "127.0.0.1:5601:5601"
+
+  # one-shot: installs the index template (ip, geo_point and keyword field types) before Filebeat writes anything
+  siem-setup:
+    build: siem/alerter
+    command: ["setup"]
+    environment:
+      ES_URL: http://elasticsearch:9200
+      RULES_DIR: /rules
+    volumes:
+      - ./siem/rules:/rules:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  filebeat:
+    image: elastic/filebeat:8.19.9
+    user: root                           # must read the app's log files, which belong to the app's own user
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - ./siem/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - audit-logs:/var/log/fortpay:ro
+      - filebeat-data:/usr/share/filebeat/data   # remembers how far it has read, so a restart doesn't resend
+    depends_on:
+      siem-setup:
+        condition: service_completed_successfully
+
+  alerter:
+    build: siem/alerter
+    environment:
+      ES_URL: http://elasticsearch:9200
+      RULES_DIR: /rules
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      INTERVAL_SECONDS: "30"
+      # DISCORD_WEBHOOK_URL: set it in .env to also post alerts to a Discord channel
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./siem/rules:/rules:ro
+    depends_on:
+      siem-setup:
+        condition: service_completed_successfully
+
+volumes:
+  audit-logs:
+  siem-data:
+  filebeat-data:

@@ -1,0 +1,29 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 3: "give me all my data" (DPDP right to access)
+actor Customer as C
+participant "PrivacyController\n.export" as PC
+participant "DataExportService\n.export (@Transactional)" as DS
+participant "PrivacyRepository" as PR
+participant "WalletQueries" as WQ
+participant "CardService.list" as CS
+participant "AuditLog.record" as A
+database "PostgreSQL" as DB
+C -> PC : GET /api/me/export + Bearer (no id in the URL)
+PC -> DS : export(CurrentUser.id(jwt), ClientIp.of(request))
+DS -> PR : profile(userId): id, email, display_name, role,\ntotp_enabled AS authenticator_on, created_at
+DS -> WQ : view(userId, 1).balancePaise()
+DS -> WQ : fullHistory(userId) = recent(walletOf(userId), Integer.MAX_VALUE)
+DS -> PR : topUps(userId) (payment_intents)
+DS -> CS : list(userId) -> SavedCard records (no token)
+DS -> PR : drafts(userId), devices(userId): first_seen, last_seen only
+DS -> PR : auditTrail(userId): at, event, ip, detail
+PR -> DB : every SELECT ... WHERE user_id = :id
+DS -> DS : new DataExport(..., RETENTION_NOTE)\n(compact constructor copies every list)
+DS -> A : record(DATA_EXPORTED, userId, ip, "transactions=<n>")
+A -> DB : INSERT audit_events (same transaction)
+DS --> PC : DataExport
+PC --> C : 200 JSON: profile, balancePaise, transactions, topUps,\nsavedCards, assistantDrafts, devices, auditTrail, retention
+@enduml

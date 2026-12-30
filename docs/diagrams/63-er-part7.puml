@@ -1,0 +1,39 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 7: V6__assistant.sql adds one table (new in green)
+hide circle
+skinparam linetype ortho
+entity "users (part 1)" as U {
+  * id : UUID <<PK>>
+  --
+  email, role, status ...
+}
+entity "assistant_drafts" as D #D5F5E3 {
+  * id : UUID <<PK>>
+  --
+  * user_id : UUID <<FK users.id>>
+  * to_email : VARCHAR(254)
+  * amount_paise : BIGINT  CHECK (> 0)
+  note : VARCHAR(140)
+  * status : VARCHAR(10) DEFAULT 'PENDING'
+    CHECK IN (PENDING, CONFIRMED, CANCELLED)
+  * created_at : TIMESTAMPTZ
+  * expires_at : TIMESTAMPTZ
+  confirmed_transfer_id : UUID (no FK)
+  ..
+  INDEX idx_assistant_drafts_user (user_id, created_at DESC)
+}
+entity "journal_entries (part 1)" as T {
+  * id : UUID <<PK>>
+  --
+  kind = TRANSFER, amount_paise, note ...
+}
+U ||--o{ D : owns
+D }o..o| T : confirmed_transfer_id\n(set by markConfirmed)
+note bottom of D
+  No column ever holds money: a draft is an intention.
+  "Expired" is not a status: expires_at > now is checked
+  in every query (findPending, pending).
+end note
+@enduml

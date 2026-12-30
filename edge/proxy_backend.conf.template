@@ -1,0 +1,23 @@
+# FortPay part 6: replaces the image's includes/proxy_backend.conf.template (same settings, ONE change, marked below).
+# The edge is the first machine a request reaches, so it must not pass on an X-Forwarded-For header the client wrote
+# itself: Spring Boot trusts that header from Docker's private network, and a client could otherwise claim any IP
+# (and get around the per-IP login limit or fake a city for the SIEM's impossible-travel rule).
+proxy_set_header Host ${PROXY_HOST_HEADER};
+proxy_set_header Proxy "";
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $connection_upgrade;
+proxy_set_header ${REAL_IP_PROXY_HEADER} $remote_addr;
+# CHANGED: the image appends to the client's header ($proxy_add_x_forwarded_for); FortPay replaces it.
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Port ${NGINX_X_FORWARDED_PORT};
+proxy_set_header X-Forwarded-Proto ${NGINX_X_FORWARDED_PROTO};
+include includes/client_identity.conf;
+
+proxy_http_version 1.1;
+proxy_buffering off;
+proxy_connect_timeout 60s;
+proxy_read_timeout 36000s;
+proxy_redirect off;
+
+proxy_pass_header Authorization;
+proxy_pass ${BACKEND};

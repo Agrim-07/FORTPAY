@@ -1,0 +1,20 @@
+{
+  "attempts": [
+    {
+      "amount_paise": 150000,
+      "status": 403,
+      "error": "transfer_blocked"
+    },
+    {
+      "amount_paise": 50000,
+      "status": 403,
+      "error": "authenticator_required"
+    },
+    {
+      "amount_paise": 10000,
+      "status": 403,
+      "error": "authenticator_required"
+    }
+  ],
+  "victim_balance_paise_after": 500000
+}

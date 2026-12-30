@@ -1,0 +1,80 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 6: the ratelimit package (Factory + Dependency Inversion; Redis with a local fallback)
+package config {
+  class RateLimitInterceptor {
+    -buckets : RateLimiter
+    +RateLimitInterceptor(policy, limiters)
+    +preHandle(...)
+  }
+  class WebConfig {
+    +addInterceptors(registry)
+  }
+}
+package wallet {
+  class RecipientProbeGuard {
+    -misses : RateLimiter
+  }
+}
+package ratelimit #F4FFF4 {
+  interface RateLimiter #D5F5E3 {
+    +tryConsume(key) : boolean
+    +isEmpty(key) : boolean
+    +secondsPerToken() : long
+  }
+  interface RateLimiters #D5F5E3 {
+    +create(name, capacity, refillPeriod) : RateLimiter
+  }
+  class LocalRateLimiter {
+    (part 3's RateBuckets, renamed)
+    -buckets : Caffeine Cache<String, Bucket>
+    ~{static} bandwidth(capacity, period)
+  }
+  class LocalRateLimiters #D5F5E3 {
+    +create(...) : new LocalRateLimiter
+  }
+  class RedisRateLimiters #D5F5E3 {
+    -client : RedisClient (Lettuce)
+    -connection : one, shared
+    -buckets : ProxyManager<String> (CAS)
+    -circuit : RedisCircuit
+    +create(...) : RedisRateLimiter
+    +close()
+  }
+  class "RedisRateLimiters.Connection" as Conn <<record>> #D5F5E3 {
+    url, password, timeout
+  }
+  class RedisRateLimiter #D5F5E3 {
+    -keyPrefix : "fortpay:rl:auth:20per60s:"
+    -configuration : BucketConfiguration
+    -fallback : LocalRateLimiter
+    -withRedis(action, fallbackCall, key)
+  }
+  class RedisCircuit #D5F5E3 {
+    ~{static} OPEN_FOR = 10 s
+    -openUntil : AtomicReference<Instant>
+    ~isOpen() ~recordSuccess()
+    ~recordFailure(cause)
+  }
+  class RateLimitConfig <<@Configuration>> #D5F5E3 {
+    +rateLimiters(properties, clock, audit) : RateLimiters
+  }
+}
+WebConfig ..> RateLimiters : injected
+WebConfig ..> RateLimitInterceptor : creates 3
+RateLimitInterceptor --> RateLimiter
+RecipientProbeGuard --> RateLimiter
+RateLimitInterceptor ..> RateLimiters : create(name, ...)
+RecipientProbeGuard ..> RateLimiters : create("unknown-recipients", ...)
+LocalRateLimiter ..|> RateLimiter
+RedisRateLimiter ..|> RateLimiter
+LocalRateLimiters ..|> RateLimiters
+RedisRateLimiters ..|> RateLimiters
+RedisRateLimiters ..> Conn
+RedisRateLimiters ..> RedisRateLimiter : creates
+RedisRateLimiter --> LocalRateLimiter : fallback
+RedisRateLimiter --> RedisCircuit : shared by all limits
+RateLimitConfig ..> LocalRateLimiters : kind=memory
+RateLimitConfig ..> RedisRateLimiters : kind=redis
+@enduml

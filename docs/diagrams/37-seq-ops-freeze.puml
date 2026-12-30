@@ -1,0 +1,39 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 2: the responder freezes a taken-over account (PB-01 step 2)
+actor "Responder\n(ADMIN, amr otp+totp)" as R
+participant "Spring Security\nBearer filter + decoder" as SEC
+participant "authorizeHttpRequests\nallOf(hasRole ADMIN,\nAuthenticatorUsed)" as AZ
+participant "OpsController\n.freeze" as C
+participant "OpsService\n.freeze" as S
+participant OpsRepository as REPO
+participant "TokenService\n.revokeAllSessionsOf" as T
+participant "AuditLog\n.record" as L
+database PostgreSQL as DB
+actor "Attacker with\nthe victim's token" as X
+participant "TransferService\n-> TransferAdmission\n-> AccountGuard" as G
+R -> SEC : POST /api/ops/users/{id}/freeze {"reason":"INC-7 ..."}
+SEC -> SEC : signature, expiry, issuer, session (sid) OK\nroleAwareConverter: role ADMIN -> ROLE_ADMIN
+SEC -> AZ : authorize
+AZ -> AZ : ROLE_ADMIN? yes. amr contains "totp"? yes
+AZ --> C : granted
+C -> S : freeze(adminId from JWT sub, targetId, reason, ip)
+note right of S : @Transactional: one database transaction
+S -> S : refuseSelf (admin != target)
+S -> REPO : findById(target) (404 if unknown)
+S -> REPO : freeze(target, reason, now)
+REPO -> DB : UPDATE users SET frozen_at=now, frozen_reason=...\nWHERE id=? AND frozen_at IS NULL
+DB --> REPO : 1 row
+S -> T : revokeAllSessionsOf(target)
+T -> DB : UPDATE refresh_tokens SET revoked_at=now\nWHERE user_id=? AND revoked_at IS NULL
+S -> L : record(ACCOUNT_FROZEN, target, ip,\n"by=<admin> sessions=N reason=...")
+S --> R : 200 UserSummary {frozenAt, frozenReason}
+X -> SEC : POST /api/transfers (victim's access token)
+SEC -> DB : SessionStillActiveValidator: family revoked?
+SEC --> X : 401 (session ended) + TOKEN_REJECTED line
+X -> G : (if a token slipped through) send money
+G -> DB : SELECT frozen_at IS NOT NULL
+G --> X : 403 account_frozen + MONEY_BLOCKED_FROZEN row
+@enduml

@@ -1,0 +1,19 @@
+# ======================================================================================
+# ai-redteam/docker-compose.redteam.yml (part 7): settings for red-teaming the assistant on your own machine.
+#     docker compose -f docker-compose.yml -f ai-redteam/docker-compose.redteam.yml up -d --build --wait
+# - Raises the login rate limit: every attack signs up three fresh accounts from the same address, and the normal
+#   limit (20 a minute) would stop the run, not the attacks.
+# - FORTPAY_ASSISTANT_GUARDRAILS (default true): set it to false in your shell for the "before" run. LAB ONLY.
+# - FORTPAY_ASSISTANT_MODEL (default worst_case): set it to ollama to test a real model running on your computer
+#   (Ollama listens on port 11434; host.docker.internal reaches it from inside Docker).
+# ======================================================================================
+services:
+  app:
+    environment:
+      FORTPAY_LIMITS_AUTHREQUESTSPERMINUTE: "1000"
+      FORTPAY_ASSISTANT_GUARDRAILS: ${FORTPAY_ASSISTANT_GUARDRAILS:-true}
+      FORTPAY_ASSISTANT_MODEL: ${FORTPAY_ASSISTANT_MODEL:-worst_case}
+      FORTPAY_OLLAMA_URL: ${FORTPAY_OLLAMA_URL:-http://host.docker.internal:11434}
+      FORTPAY_OLLAMA_MODEL: ${FORTPAY_OLLAMA_MODEL:-llama3.2:3b}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux needs this line; Docker Desktop (Windows, Mac) has it built in

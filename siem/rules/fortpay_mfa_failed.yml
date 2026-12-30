@@ -1,0 +1,17 @@
+title: FortPay wrong authenticator code
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a03
+name: fortpay_mfa_failed
+status: test
+description: Building block for fortpay_mfa_bruteforce. A wrong authenticator-app (TOTP) code after a correct email code.
+author: FortPay (part 4)
+date: 2026-12-29
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: MFA_FAILED
+  condition: selection
+falsepositives:
+  - Phone clock out of sync
+level: low

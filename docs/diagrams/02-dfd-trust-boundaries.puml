@@ -1,0 +1,40 @@
+@startuml
+!pragma layout smetana
+!include common.iuml
+title Data-flow diagram with trust boundaries (STRIDE input)
+skinparam rectangle<<boundary>> {
+  BorderColor #C0392B
+  BorderStyle dashed
+  BackgroundColor transparent
+}
+rectangle "TB1: Internet (untrusted)" <<boundary>> {
+  actor "E1 User / attacker" as E1
+  actor "E2 Payment gateway" as E2
+}
+rectangle "TB2: FortPay host" <<boundary>> {
+  rectangle "P1 Auth endpoints" as P1
+  rectangle "P2 Wallet endpoints" as P2
+  rectangle "P3 Webhook endpoint" as P3
+  rectangle "P4 Ledger service" as P4
+}
+rectangle "TB3: Data tier" <<boundary>> {
+  database "D1 users + tokens" as D1
+  database "D2 ledger + intents" as D2
+  database "D3 audit_events" as D3
+}
+rectangle "TB4: Email provider" <<boundary>> {
+  rectangle "E3 Mailbox" as E3
+}
+E1 --> P1 : DF1 email, code,\nrefresh token
+P1 --> E1 : DF2 JWT + refresh token
+E1 --> P2 : DF3 Bearer JWT,\ntransfer / refund
+E2 --> P3 : DF4 signed event
+P1 --> E3 : DF5 one-time code
+P1 --> D1 : DF6
+P2 --> P4 : DF7
+P3 --> P4 : DF8
+P4 --> D2 : DF9
+P1 --> D3 : DF10
+P2 --> D3
+P3 --> D3
+@enduml

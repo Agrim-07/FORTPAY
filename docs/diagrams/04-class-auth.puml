@@ -1,0 +1,91 @@
+@startuml
+!pragma layout smetana
+!include common.iuml
+title auth package: classes
+hide empty members
+class AuthController {
+  +register()
+  +requestCode()
+  +verifyCode()
+  +verifyMfa()
+  +refresh()
+  +logout()
+}
+class ProfileController {
+  +me()
+  +startTotp()
+  +enableTotp()
+}
+class AuthService <<facade>> {
+  +register(email, name, ip)
+  +requestCode(email, ip)
+  +verifyCode(email, code, ip) : LoginResult
+  +verifyMfa(ticket, code, ip) : TokenPair
+  +refresh(token, ip) : TokenPair
+  +logout(token, ip)
+}
+class UserRegistration {
+  +registerIfNew()
+}
+class OtpService {
+  +issue(email) : boolean
+  +verify(email, code) : boolean
+}
+interface OtpSender {
+  +send(email, code)
+}
+class ConsoleOtpSender <<dev only>>
+class MfaService {
+  +start(userId) : String
+  +verify(ticket, code) : Optional<UUID>
+}
+class TotpVerifier {
+  +verifyAndClaim(userId, code)
+}
+class TotpGenerator {
+  +newSecret()
+  +matchingStep()
+  ~codeAt()
+}
+class SecretCipher {
+  +encrypt()
+  +decrypt()
+}
+class TotpEnrollmentService {
+  +start()
+  +confirm()
+}
+class TokenService {
+  +issueFor()
+  +rotate() : RotationResult
+  +revokeFamilyOf()
+}
+interface LoginResult <<sealed>>
+interface RotationResult <<sealed>>
+class UserRepository
+class OtpChallengeRepository
+class MfaChallengeRepository
+class RefreshTokenRepository
+AuthController --> AuthService
+ProfileController --> TotpEnrollmentService
+ProfileController --> UserRepository
+AuthService --> UserRegistration
+AuthService --> OtpService
+AuthService --> MfaService
+AuthService --> TokenService
+AuthService ..> LoginResult
+OtpService --> OtpSender
+ConsoleOtpSender ..|> OtpSender
+OtpService --> OtpChallengeRepository
+MfaService --> MfaChallengeRepository
+MfaService --> TotpVerifier
+TotpEnrollmentService --> TotpVerifier
+TotpEnrollmentService --> TotpGenerator
+TotpEnrollmentService --> SecretCipher
+TotpVerifier --> TotpGenerator
+TotpVerifier --> SecretCipher
+TotpVerifier --> UserRepository
+TokenService --> RefreshTokenRepository
+TokenService ..> RotationResult
+UserRegistration --> UserRepository
+@enduml

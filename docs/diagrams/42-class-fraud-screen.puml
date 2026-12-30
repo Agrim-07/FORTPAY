@@ -1,0 +1,84 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+left to right direction
+title Part 5: who calls the fraud check, and what it calls (new in green, changed in yellow)
+package wallet {
+  class WalletController #FCF3CF {
+    DEVICE_HEADER = "X-Device-Id"
+    STEP_UP_HEADER = "X-Step-Up-Code"
+    +send(jwt, key, deviceId, stepUpCode, body, request)
+  }
+  class TransferContext <<record>> #D5F5E3 {
+    ip, deviceId (max 100), stepUpCode
+  }
+  class TransferService #FCF3CF {
+    +send(sender, request, key, context) : Outcome
+  }
+  class TransferAdmission #FCF3CF {
+    +admit(sender, request, context) : Admitted
+  }
+  class "Admitted <<record>>" as ADM #D5F5E3 {
+    recipient : User
+    attempt : TransferAttempt
+  }
+}
+package fraud {
+  class FraudScreen #D5F5E3 {
+    -enabled : boolean
+    +screen(attempt, stepUpCode)
+    -block(...) / -challenge(...)
+  }
+  class SignalCollector #D5F5E3 {
+    +collect(attempt) : TransferSignals
+    -isNewDevice / -isNewCountry
+  }
+  class FraudQueries <<@Repository>> #D5F5E3 {
+    balanceOf, activity, hasPaidBefore,
+    medianAmount, registeredAt, loginIpsBefore,
+    blockedSince, isKnownDevice, rememberDevice
+  }
+  class BlockHold #D5F5E3 {
+    HOLD = 24 h
+    +apply(sender, decision) : FraudDecision
+  }
+  class StepUpVerifier #D5F5E3 {
+    +verify(user, code) : Outcome
+  }
+  enum "StepUpVerifier.Outcome" as OUT #D5F5E3 {
+    PASSED, WRONG_CODE,
+    CODE_NEEDED, AUTHENTICATOR_NEEDED
+  }
+  class KnownDevices #D5F5E3 {
+    +remember(attempt)
+  }
+  class TransferAttempt <<record>> #D5F5E3 {
+    senderId, recipientId, amountPaise, deviceId, ip
+    +deviceHash() : SHA-256 or null
+  }
+  class FraudEngine #D5F5E3
+}
+class "TotpVerifier (part 1)" as TOTP
+class "GeoLocator (part 4)" as GEO
+class "AuditLog" as AUD #FCF3CF
+class "IdempotencyService (part 1/2)" as IDEM
+WalletController ..> TransferContext : builds
+WalletController --> TransferService
+TransferService --> IDEM : findFinished first, then run
+TransferService --> TransferAdmission
+TransferService --> KnownDevices : after the money moved
+TransferAdmission --> FraudScreen
+TransferAdmission ..> ADM
+FraudScreen --> SignalCollector
+FraudScreen --> FraudEngine
+FraudScreen --> BlockHold
+FraudScreen --> StepUpVerifier
+FraudScreen --> AUD
+SignalCollector --> FraudQueries
+SignalCollector --> GEO
+BlockHold --> FraudQueries
+KnownDevices --> FraudQueries
+StepUpVerifier --> TOTP
+StepUpVerifier ..> OUT
+FraudScreen ..> TransferAttempt
+@enduml

@@ -1,0 +1,15 @@
+# ======================================================================================
+# docker-compose.dast.yml: an OVERRIDE used only by the DAST scan (dast.yml / scripts/dast-scan.sh):
+#   docker compose -f docker-compose.yml -f docker-compose.dast.yml up -d --build --wait
+# The rate limits would stop the scanner after a few seconds and hide real problems, so the scan raises them
+# (part 3 added the webhook, money, unpaid top-up and unknown-recipient limits). Never use this file for anything else.
+# Spring maps FORTPAY_LIMITS_AUTHREQUESTSPERMINUTE to fortpay.limits.auth-requests-per-minute (it drops the dashes).
+# ======================================================================================
+services:
+  app:
+    environment:
+      FORTPAY_LIMITS_AUTHREQUESTSPERMINUTE: "100000"
+      FORTPAY_LIMITS_WEBHOOKREQUESTSPERMINUTE: "100000"
+      FORTPAY_LIMITS_MONEYREQUESTSPERMINUTE: "100000"
+      FORTPAY_LIMITS_MAXOPENTOPUPS: "100000"
+      FORTPAY_LIMITS_UNKNOWNRECIPIENTSPERHOUR: "100000"

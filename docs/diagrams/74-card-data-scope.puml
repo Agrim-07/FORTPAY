@@ -1,0 +1,25 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title PCI DSS scope: where a card number may travel (red) and where it must never be (FortPay)
+actor Customer as C
+rectangle "Card data environment of the GATEWAY\n(Stripe / Razorpay, PCI DSS Level 1, AOC yearly)" as GW #FADBD8 {
+  component "Hosted checkout /\nStripe.js fields in an iframe" as FORM
+  database "card vault\n(PAN, expiry)" as VAULT
+}
+rectangle "FortPay (out of scope by design: SAQ A target)" as FP #D5F5E3 {
+  component "CardDataFilter\n(refuses PANs at the door)" as F
+  component "CardService /\nTopUpService" as S
+  database "PostgreSQL:\ntoken (encrypted), brand,\nlast 4, expiry only" as DB
+  component "AuditLog\n(masks card-like numbers)" as A
+}
+C -[#C0392B]-> FORM : card number, CVV
+FORM -[#C0392B]-> VAULT
+FORM --> C : token pm_...
+C --> F : token / cardId / ordinary JSON
+F --> S
+S --> DB
+S --> GW : token only (HTTPS, secret key)
+C ..> F : a PAN pasted into a note\n-> 400 card_number_not_allowed
+F ..> A : CARD_DATA_REFUSED\n(path, method, IP; no digits)
+@enduml

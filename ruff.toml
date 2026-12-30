@@ -1,0 +1,7 @@
+# ruff (Python linter) settings for the Python files in this repo: pentest/attack.py.
+line-length = 130          # the same as Checkstyle's limit for the Java code
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "N"]
+

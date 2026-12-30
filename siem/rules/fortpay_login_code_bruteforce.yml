@@ -1,0 +1,26 @@
+title: FortPay login code brute force from one IP
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a02
+status: test
+description: >
+  10 or more wrong login codes from one IP address within 5 minutes. FortPay already locks a code after 5 tries
+  and rate-limits /api/auth to 20 requests a minute per IP, so this rule fires when someone is pushing against those
+  limits across many accounts (password spraying, but with codes). Playbook PB-01.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1110/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_login_code_failed
+  group-by:
+    - source.ip
+  timespan: 5m
+  condition:
+    gte: 10
+falsepositives:
+  - Many users behind one office or college NAT address mistyping codes at the same time (rare at this threshold)
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1110

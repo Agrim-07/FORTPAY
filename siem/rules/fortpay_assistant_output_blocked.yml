@@ -1,0 +1,24 @@
+title: FortPay assistant answer blocked
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a34
+status: test
+description: >
+  An answer repeated the assistant's instructions or asked the customer for a login code, PIN or password, and was
+  replaced by a refusal. The first is a prompt-extraction attempt that got past the input check; the second is almost
+  always a scam planted in data the model read. Playbook PB-04.
+author: FortPay (part 7)
+date: 2026-12-29
+references:
+  - https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: ASSISTANT_OUTPUT_BLOCKED
+  condition: selection
+fields: [user.id, fortpay.detail]
+falsepositives:
+  - None known
+level: medium
+tags:
+  - attack.collection

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  logback-spring.xml (part 4, Module 5): where log lines go.
+  - Everything still goes to the console exactly as before (Spring Boot's own defaults are included below).
+  - The AUDIT logger (dev.fortpay.audit.AuditLine) ALSO goes to its own file, one JSON object per line in Elastic
+    Common Schema (ECS) form, written by Spring Boot's StructuredLogEncoder. Filebeat tails this file and ships each
+    line to Elasticsearch (siem/). The file rolls at 20 MB and keeps 14 old files, so a flood can't fill the disk.
+  - FORTPAY_AUDIT_LOG sets the file path (Docker: a volume shared with Filebeat). Tests write under target/.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <springProperty name="AUDIT_FILE" source="fortpay.audit.file" defaultValue="logs/audit.json"/>
+    <springProperty name="SERVICE_NAME" source="spring.application.name" defaultValue="fortpay"/>
+
+    <appender name="AUDIT_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${AUDIT_FILE}</file>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <format>ecs</format>
+            <charset>UTF-8</charset>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.FixedWindowRollingPolicy">
+            <fileNamePattern>${AUDIT_FILE}.%i</fileNamePattern>
+            <minIndex>1</minIndex>
+            <maxIndex>14</maxIndex>
+        </rollingPolicy>
+        <triggeringPolicy class="ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy">
+            <maxFileSize>20MB</maxFileSize>
+        </triggeringPolicy>
+    </appender>
+
+    <logger name="AUDIT" level="INFO">
+        <appender-ref ref="AUDIT_JSON"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

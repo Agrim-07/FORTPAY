@@ -1,0 +1,12 @@
+# Checkov settings (Module 3, IaC scanning). Checkov reads the Dockerfile and the GitHub Actions workflows and
+# flags risky settings (running as root, no health check, workflows that can leak secrets...).
+# Any check skipped here needs a written reason next to it.
+framework:
+  - dockerfile
+  - github_actions
+  - terraform          # part 6: infra/terraform/aws (every skip there has its reason on the same line)
+skip-path:
+  - target
+  - infra/terraform/insecure   # part 6: the deliberately insecure example (scanned on its own in infra/README.md)
+compact: true
+quiet: true            # print failed checks only

@@ -1,0 +1,93 @@
+@startuml
+!pragma layout smetana
+!include common.iuml
+title ER diagram (PostgreSQL tables)
+hide circle
+skinparam linetype ortho
+entity users {
+  *id : UUID <<PK>>
+  --
+  email : varchar UNIQUE
+  display_name : varchar
+  totp_secret_enc : text
+  totp_enabled : boolean
+  totp_last_step : bigint
+}
+entity otp_challenges {
+  *id : UUID <<PK>>
+  --
+  email : varchar
+  code_hmac : varchar
+  attempts : int
+  expires_at, consumed_at
+}
+entity mfa_challenges {
+  *id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  token_hash : varchar UNIQUE
+  attempts, expires_at, consumed_at
+}
+entity refresh_tokens {
+  *id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  family_id : UUID
+  token_hash : varchar UNIQUE
+  expires_at, used_at, revoked_at
+}
+entity accounts {
+  *id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>> UNIQUE NULL
+  kind : USER_WALLET | GATEWAY_CLEARING
+  balance_paise : bigint  CHECK >= 0 for wallets
+}
+entity journal_entries {
+  *id : UUID <<PK>>
+  --
+  kind : TOPUP | TRANSFER | REFUND
+  initiated_by : UUID <<FK users>>
+  related_entry_id : UUID <<FK self>>
+  amount_paise : bigint > 0
+}
+entity postings {
+  *id : bigserial <<PK>>
+  --
+  entry_id : UUID <<FK>>
+  account_id : UUID <<FK>>
+  delta_paise : bigint <> 0
+}
+entity payment_intents {
+  *id : UUID <<PK>>
+  --
+  user_id : UUID <<FK>>
+  gateway_order_id : varchar UNIQUE
+  amount_paise, status
+  entry_id : UUID <<FK>>
+}
+entity webhook_events {
+  *event_id : varchar <<PK>>
+  --
+  event_type, received_at
+}
+entity idempotency_keys {
+  *user_id + idem_key <<PK>>
+  --
+  request_hash, response_body
+}
+entity audit_events {
+  *id : bigserial <<PK>>
+  --
+  user_id, event, ip, detail, at
+}
+users ||--o| accounts
+users ||--o{ mfa_challenges
+users ||--o{ refresh_tokens
+users ||--o{ payment_intents
+users ||--o{ idempotency_keys
+journal_entries ||--|{ postings : "exactly 2,\nsum = 0"
+accounts ||--o{ postings
+journal_entries |o--o{ journal_entries : "refund ->\ntransfer"
+payment_intents |o--o| journal_entries
+@enduml

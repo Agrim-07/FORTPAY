@@ -1,0 +1,20 @@
+# OWASP ZAP rule settings for FortPay (scripts/dast-scan.sh). Columns: rule id <TAB> IGNORE|WARN|FAIL <TAB> note
+# FAIL = break the build. Everything not listed keeps ZAP's default (WARN = reported, build continues).
+# Promoted to FAIL: problems FortPay already defends against, so if one appears it is a regression.
+10020	FAIL	(Anti-clickjacking header missing: SecurityConfig sends X-Frame-Options DENY)
+10021	FAIL	(X-Content-Type-Options missing)
+10038	FAIL	(Content Security Policy header not set)
+10055	FAIL	(CSP has a weak or unsafe directive)
+90022	FAIL	(Application error disclosure: stack traces in responses)
+10023	FAIL	(Information disclosure: debug error messages)
+40018	FAIL	(SQL injection)
+40012	FAIL	(Cross-site scripting, reflected)
+40014	FAIL	(Cross-site scripting, persistent)
+90019	FAIL	(Server-side code injection)
+90020	FAIL	(Remote OS command injection)
+40009	FAIL	(Server-side include)
+6	FAIL	(Path traversal)
+7	FAIL	(Remote file inclusion)
+# Ignored with a reason (accepted risk, reviewed):
+10035	IGNORE	(HSTS on plain HTTP: the scan runs on http://localhost; HSTS is sent and only matters over HTTPS, see ISSUE-001)
+10049	IGNORE	(Storable/cacheable content: informational for a JSON API behind auth)

@@ -1,0 +1,20 @@
+# Dependabot (Module 3, SCA): opens a pull request when a newer version of something we use is out, so
+# security fixes arrive as reviewable PRs that CI and the security scans test before anyone merges them.
+version: 2
+updates:
+  - package-ecosystem: maven          # pom.xml libraries
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      spring:                         # Spring Boot moves its libraries together; one PR instead of twenty
+        patterns: ["org.springframework*"]
+  - package-ecosystem: docker         # base images in the Dockerfile
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions # the actions used by our workflows (they run with access to our code)
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,82 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 4: the Python alerter (siem/alerter/alerter/)
+package "rules.py" {
+  class RuleInfo <<dataclass>> {
+    rule_id, title, level, tags
+  }
+  class EventRule <<dataclass>> {
+    info, query
+  }
+  class CountRule <<dataclass>> {
+    info, query, group_by, window_seconds, threshold
+  }
+  class DistinctRule <<dataclass>> {
+    info, query, group_by, window_seconds, threshold, value_field
+  }
+  class "load(rules_dir)\nfrom_documents(docs)" as LOAD <<function>>
+}
+package "engine.py" {
+  interface Search <<Protocol>> {
+    +search(index, body) : dict
+  }
+  class Engine {
+    -_since : datetime
+    -_suppressed_until : dict
+    +evaluate() : list[Alert]
+    -_run(detection, until)
+    -_first_time(alert, now) : bool
+  }
+  class "event_alerts()\ncount_alerts()\ndistinct_alerts()" as READERS <<function>>
+}
+package "queries.py" {
+  class "event_search()\ncount_search()\ndistinct_search()" as BODIES <<function>>
+}
+package "travel.py" {
+  class "distance_km()\ndescribe(newer, older)" as TRAVEL <<function>>
+}
+package "model.py" {
+  class Alert <<dataclass>> {
+    rule_id, title, level, tags, group, count,
+    first_seen, last_seen, fired_at, notes
+    +dedupe_key
+    +attack_techniques
+    +to_document() / summary()
+  }
+}
+package "notify.py" {
+  interface Notifier <<Protocol>> {
+    +send(alert)
+  }
+  class FanOut
+  class ConsoleNotifier
+  class ElasticNotifier
+  class EmailNotifier
+  class DiscordNotifier
+}
+package "search.py" {
+  class Elastic {
+    +search() / index()
+    +put_index_template()
+    +healthy()
+  }
+}
+EventRule --> RuleInfo
+CountRule --> RuleInfo
+DistinctRule --> RuleInfo
+LOAD ..> EventRule : pySigma + LuceneBackend
+LOAD ..> CountRule
+LOAD ..> DistinctRule
+Engine --> Search
+Elastic ..|> Search
+Engine ..> BODIES : builds bodies
+Engine ..> READERS : reads answers
+READERS ..> TRAVEL
+READERS ..> Alert
+FanOut --> Notifier : every channel
+ConsoleNotifier ..|> Notifier
+ElasticNotifier ..|> Notifier
+EmailNotifier ..|> Notifier
+DiscordNotifier ..|> Notifier
+@enduml

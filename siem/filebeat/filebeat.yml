@@ -1,0 +1,29 @@
+# Filebeat (part 4): ships FortPay's JSON audit log to Elasticsearch, one document per line.
+# The app already writes Elastic Common Schema JSON, so Filebeat only has to parse it (ndjson) and send it on.
+filebeat.inputs:
+  - type: filestream
+    id: fortpay-audit
+    paths:
+      - /var/log/fortpay/audit.json        # the rolled files (audit.json.1, ...) were already shipped
+    prospector.scanner.check_interval: 1s  # pick new lines up within a second (detection speed)
+    parsers:
+      - ndjson:
+          target: ""                       # put the fields at the top level, as the app wrote them
+          overwrite_keys: true             # keep the app's @timestamp, not the time Filebeat read the line
+          add_error_key: true              # a broken line is kept and marked, never silently dropped
+
+processors:
+  - drop_fields:                           # Filebeat's own bookkeeping, not needed by the rules
+      fields: ["agent", "input", "log.file", "log.offset", "host"]
+      ignore_missing: true
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "fortpay-audit-%{+yyyy.MM.dd}"    # one index per day: old days are easy to archive or delete
+
+# The alerter's setup step installs the index template (field types); Filebeat must not replace it.
+setup.template.enabled: false
+setup.template.name: "fortpay-audit"
+setup.template.pattern: "fortpay-audit-*"
+setup.ilm.enabled: false
+logging.level: warning

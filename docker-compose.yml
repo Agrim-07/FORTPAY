@@ -1,0 +1,59 @@
+# ======================================================================================
+# docker-compose.yml: runs FortPay + PostgreSQL on your machine with one command:
+#     docker compose up --build
+# Uses the DEV profile with the fake gateway. Login codes arrive as real emails in Mailpit, a fake mail server:
+# open http://localhost:8025 to read them (part 2). Values come from .env (copy .env.example to .env first).
+# ======================================================================================
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fortpay
+      POSTGRES_USER: fortpay
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - fortpay-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fortpay -d fortpay"]
+      interval: 5s
+      retries: 10
+    # no "ports:" section: the database is reachable only from the app container, not from your network
+
+  # Catches every email the app sends and shows it in a web inbox. Nothing is delivered to the real internet.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:8025:8025"   # the web inbox, only on your own machine (SMTP port 1025 stays inside Docker)
+
+  # Part 5: the risk model (fraud-model/). Reachable only inside Docker; the app asks it for a score per transfer.
+  fraud-model:
+    build: fraud-model
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      fraud-model:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://db:5432/fortpay
+      DB_USER: fortpay
+      DB_PASSWORD: ${DB_PASSWORD}
+      FORTPAY_OTP_DELIVERY: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      FORTPAY_FRAUD_SCORER_URL: http://fraud-model:8000   # part 5; remove to run the fraud rules without the model
+    # The FORTPAY_* keys come from .env only if you un-comment them there. An empty variable would
+    # override the dev defaults with "" and stop the app, so we never pass empty ones.
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8080:8080"   # only your own machine can reach the API
+
+volumes:
+  fortpay-db:

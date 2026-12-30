@@ -1,0 +1,25 @@
+title: FortPay authenticator code guessing
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a04
+status: test
+description: >
+  5 or more wrong authenticator codes from one IP within 5 minutes. To get this far the caller already passed the
+  email code step, so the email inbox may be compromised and only the second factor is holding. Playbook PB-01.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1110/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_mfa_failed
+  group-by:
+    - source.ip
+  timespan: 5m
+  condition:
+    gte: 5
+falsepositives:
+  - A user whose phone clock is badly wrong retrying many times
+level: high
+tags:
+  - attack.credential-access
+  - attack.t1110

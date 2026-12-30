@@ -1,0 +1,38 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title V4 migration: what changed in the tables
+hide circle
+entity users {
+  * id : UUID <<PK>>
+  --
+  * email : VARCHAR(254) <<UNIQUE>>
+  * display_name, totp_enabled, created_at ...
+  * role : VARCHAR(20) DEFAULT 'CUSTOMER'  <<new>>
+      CHECK role IN (CUSTOMER, SUPPORT, ADMIN)
+  frozen_at : TIMESTAMPTZ  <<new>>
+  frozen_reason : VARCHAR(200)  <<new>>
+  CHECK (frozen_at IS NULL OR frozen_reason IS NOT NULL)  <<new>>
+}
+entity refresh_tokens {
+  * id : UUID <<PK>>
+  --
+  * user_id : UUID <<FK users>>
+  * family_id : UUID
+  * token_hash, expires_at, used_at, revoked_at ...
+  * mfa : BOOLEAN DEFAULT FALSE  <<new>>
+  INDEX idx_refresh_user (user_id) WHERE revoked_at IS NULL  <<new>>
+}
+entity audit_events {
+  * id : BIGSERIAL <<PK>>
+  --
+  * at : TIMESTAMPTZ
+  user_id : UUID
+  * event : VARCHAR(40)
+  ip, detail
+  INDEX idx_audit_event_at (event, at DESC)  <<new>>
+  trigger: no UPDATE / DELETE (part 1)
+}
+users ||--o{ refresh_tokens
+users |o..o{ audit_events : user_id (no FK)
+@enduml

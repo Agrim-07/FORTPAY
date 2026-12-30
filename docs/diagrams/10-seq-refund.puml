@@ -1,0 +1,25 @@
+@startuml
+!include common.iuml
+title Refund part of a received transfer
+actor Receiver
+participant WalletController as WC
+participant RefundService as R
+participant IdempotencyService as I
+participant LedgerService as L
+database PostgreSQL as DB
+Receiver -> WC : POST /api/transfers/{id}/refunds {amountPaise} + key
+WC -> R : refund(callerId, id, ...)  [tx]
+R -> I : run(key, RefundCommand)
+R -> DB : SELECT transfer + receiver ... FOR UPDATE OF entry
+alt caller is not the receiver (or no such transfer)
+  WC --> Receiver : 404 transfer_not_found  (IDOR safe)
+else
+  R -> DB : SUM(earlier refunds of this transfer)
+  alt amount > remaining
+    WC --> Receiver : 422 refund_exceeds_remaining
+  else
+    R -> L : post(REFUND: receiver wallet -> original sender wallet,\nrelated_entry_id = transfer)
+    WC --> Receiver : 201 {refundId, remainingRefundablePaise}
+  end
+end
+@enduml

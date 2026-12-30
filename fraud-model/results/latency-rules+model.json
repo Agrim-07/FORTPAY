@@ -1,0 +1,7 @@
+{
+  "label": "rules+model",
+  "transfers": 160,
+  "p50_ms": 19.0,
+  "p95_ms": 43.2,
+  "max_ms": 117.9
+}

@@ -1,0 +1,39 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 3: "Pay ravi@... Rs 250 for lunch" -> a draft -> the customer's confirmation -> a normal transfer
+actor Customer as C
+participant "AssistantService" as AS
+participant "WorstCaseModel" as M
+participant "ToolGate" as TG
+participant "DraftPaymentTool\n.run" as DP
+participant "AssistantController\n.confirm" as AC
+participant "DraftService\n.confirm" as DS
+participant "TransferService.send\n(admission: limits,\nFraudEngine, step-up)" as TS
+database "PostgreSQL" as DB
+C -> AS : POST /chat "Pay ravi@x.com Rs 250 for lunch"
+AS -> M : next([SYSTEM, USER])
+M --> AS : helpful(): paymentAskedFor -> draft_payment\n{toEmail: ravi@x.com, amountPaise: 25000, note: "via assistant"}
+AS -> TG : refusal(call, question, 0)
+TG -> TG : digits only; 0 < 25000 <= max\nquestion contains "ravi@x.com"\nmentionsAmount: "250" -> 250 x 100 = 25000
+TG --> AS : empty (allowed)
+AS -> DP : run(call, context)
+DP -> DB : INSERT assistant_drafts (PENDING, expires_at = now + 15m)
+DP -> DB : audit ASSISTANT_DRAFT_CREATED (table row)
+DP --> AS : "Prepared draft <id> ... Nothing has been sent"
+AS --> C : 200 {answer, drafts:[{id, toEmail, amountPaise:25000, status:PENDING ...}]}
+== the customer reads the draft and decides (human in the loop) ==
+C -> AC : POST /api/assistant/drafts/<id>/confirm\nIdempotency-Key, X-Device-Id (+ X-Step-Up-Code if asked)
+AC -> AC : "money" rate limit (WebConfig: /api/assistant/drafts/**)
+AC -> DS : confirm(userId from JWT, draftId, key, TransferContext)
+DS -> DB : findPending(userId, draftId, now): owner, PENDING, not expired
+DS -> TS : send(userId, TransferRequest(toEmail, amount, note), key, context)
+TS -> TS : same path as POST /api/transfers (parts 1 to 5)
+TS -> DB : ledger post: journal entry + postings
+TS --> DS : TransferReceipt(transferId ...)
+DS -> DB : markConfirmed: UPDATE ... WHERE status = 'PENDING'
+DS -> DB : audit ASSISTANT_DRAFT_CONFIRMED
+DS --> C : 201 TransferReceipt
+note over DS, DB : Another user's id, a second confirm, or after 15 minutes: findPending finds nothing -> 404 (DraftFlowTest).
+@enduml

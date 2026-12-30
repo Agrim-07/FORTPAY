@@ -1,0 +1,29 @@
+@startuml
+!include common.iuml
+title Register: the code is emailed only after it is safely stored, off the request thread
+actor User
+participant AuthController as AC
+participant AuthService as AS
+participant OtpService as OS
+database PostgreSQL as DB
+participant "Spring events" as EV
+participant "OtpDelivery\n(virtual thread)" as OD
+participant SmtpOtpSender as SS
+participant "SMTP server" as SMTP
+User -> AC : POST /api/auth/register {email, displayName}
+AC -> AS : register()
+AS -> OS : issue(email)  [tx starts]
+OS -> DB : count recent codes (limit 3 / 15 min)
+OS -> DB : INSERT otp_challenges (HMAC of code)
+OS -> EV : publishEvent(OtpIssued(email, code))
+note right of EV : held until the transaction ends
+OS -> DB : COMMIT
+EV -> OD : deliver(event)  (AFTER_COMMIT, @Async)
+AC --> User : 202 Accepted (same answer for unknown emails)
+OD -> SS : send(email, code)
+SS -> SS : strict address parse, build plain-text email
+SS -> SMTP : MAIL FROM / RCPT TO / DATA (STARTTLS in prod)
+alt SMTP fails or times out (5 s)
+  OD -> OD : log masked email, audit LOGIN_OTP_DELIVERY_FAILED
+end
+@enduml

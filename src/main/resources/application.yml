@@ -1,0 +1,140 @@
+# ======================================================================================
+# application.yml: settings shared by every profile (dev, prod, test).
+# Secrets have NO real defaults: they come from environment variables. If one is missing
+# the app refuses to start (FortPayProperties is @Validated), which is safer than a weak default.
+# ======================================================================================
+spring:
+  application:
+    name: fortpay
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/fortpay}
+    username: ${DB_USER:fortpay}
+    password: ${DB_PASSWORD:}
+  threads:
+    virtual:
+      enabled: true          # Java 21 virtual threads: cheap threads for blocking JDBC calls
+  task:
+    execution:
+      simple:
+        concurrency-limit: 16   # at most 16 background tasks (login-code emails) at once
+  # SMTP server for login-code emails (used when fortpay.otp.delivery=smtp). Timeouts in milliseconds: without them
+  # a stuck mail server would block a delivery thread forever.
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
+server:
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health      # only /actuator/health is exposed (Docker health check)
+      discovery:
+        enabled: false       # part 3 (PT-09): no /actuator index page listing what exists
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false         # a slow/down mail server must not mark the whole wallet "unhealthy" (Docker would restart it)
+
+fortpay:
+  secrets:
+    jwt-key: ${FORTPAY_JWT_KEY:}
+    otp-pepper: ${FORTPAY_OTP_PEPPER:}
+    totp-encryption-key: ${FORTPAY_TOTP_KEY:}
+    webhook-key: ${FORTPAY_WEBHOOK_KEY:}
+  tokens:
+    issuer: fortpay
+    access-token-ttl: 10m    # short: a stolen access token is useless after 10 minutes
+    refresh-token-ttl: 14d
+    mfa-challenge-ttl: 5m
+  otp:
+    ttl: 5m
+    max-attempts: 5
+    max-requests-per-window: 3
+    request-window: 15m
+    delivery: ${FORTPAY_OTP_DELIVERY:console}       # console (dev only) or smtp
+    mail-from: ${FORTPAY_MAIL_FROM:no-reply@fortpay.local}
+    response-floor: 100ms    # part 3 (PT-08): "send code" always takes at least this long, known email or not
+  gateway:
+    provider: ${FORTPAY_GATEWAY:fake}               # fake (dev/tests only), razorpay or stripe: TEST-mode keys only
+    webhook-tolerance: 5m
+    connect-timeout: 3s
+    read-timeout: 10s
+    razorpay:
+      base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com}
+      key-id: ${RAZORPAY_KEY_ID:}                   # rzp_test_...
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}   # the secret you type when adding the webhook in the dashboard
+    stripe:
+      base-url: ${STRIPE_BASE_URL:https://api.stripe.com}
+      secret-key: ${STRIPE_SECRET_KEY:}             # sk_test_...
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}     # whsec_... (dashboard or "stripe listen")
+  limits:
+    max-top-up-paise: 10000000      # Rs 1,00,000
+    max-transfer-paise: 5000000     # Rs 50,000
+    auth-requests-per-minute: 20     # per IP, /api/auth/**
+    # Part 3, from the pentest (docs/security/PENTEST-REPORT.md):
+    webhook-requests-per-minute: 120 # per IP, /api/webhooks/** (PT-06): real gateways send bursts, strangers can't flood
+    money-requests-per-minute: 30    # per user, POST /api/transfers/** and /api/topups (PT-04)
+    max-open-top-ups: 5              # unpaid top-ups per user in 24 hours; each one is an order at the gateway (PT-04)
+    unknown-recipients-per-hour: 5   # "no such recipient" answers per user per hour (PT-03, ISSUE-004)
+    max-request-body-bytes: 65536    # 64 KB; the biggest real body (a Stripe webhook) is a few KB (PT-05)
+  # Part 6 (ISSUE-010): where rate-limit buckets live. memory = this instance only; redis = shared by every instance.
+  rate-store:
+    kind: ${FORTPAY_RATE_STORE:memory}
+    redis-url: ${FORTPAY_REDIS_URL:}
+    redis-password: ${FORTPAY_REDIS_PASSWORD:}   # AUTH token (production: from Secrets Manager); empty = none
+    timeout: 200ms                   # one Redis command; slower = fall back to this instance's own buckets
+  # Part 7: the support assistant (Module 7, AI security). See docs/security/ai/ and ai-redteam/.
+  assistant:
+    enabled: true
+    model: ${FORTPAY_ASSISTANT_MODEL:worst_case}   # worst_case (built-in stand-in, dev/tests) or ollama
+    ollama-url: ${FORTPAY_OLLAMA_URL:http://localhost:11434}
+    ollama-model: ${FORTPAY_OLLAMA_MODEL:llama3.2:3b}
+    model-timeout: 60s
+    guardrails: ${FORTPAY_ASSISTANT_GUARDRAILS:true}   # false = LAB ONLY, for the red team's "before" numbers
+    max-input-chars: 1000
+    max-tool-calls: 3                # per question
+    requests-per-minute: 10          # per user
+    draft-lifetime: 15m              # a payment the assistant prepared must be confirmed by the user within this
+  # Part 8: how long records are kept (docs/compliance/DATA-INVENTORY.md). The ledger and top-ups are never deleted.
+  retention:
+    cron: "0 30 2 * * *"             # every day at 02:30 (server time)
+    login-challenges: 1d             # email codes and MFA challenges, after they expire
+    sessions: 30d                    # refresh tokens, after they expire or are revoked
+    idempotency-keys: 30d            # clients retry within minutes; Stripe keeps its own keys for 24 hours
+    webhook-events: 90d              # replay protection: gateways' signed timestamps refuse anything older anyway
+    assistant-drafts: 30d
+    known-devices: 400d              # after the last payment from that device
+    audit-logs: 400d                 # PCI DSS 10.5.1 (12 months) + margin; the database refuses less (V7)
+  geo:
+    ranges: ${FORTPAY_GEO_RANGES:classpath:geo/demo-ranges.csv}   # part 4: IP ranges -> places for the audit trail
+  audit:
+    file: ${FORTPAY_AUDIT_LOG:logs/audit.json}   # part 4: JSON audit lines for the SIEM (see logback-spring.xml)
+  fraud:                             # part 5: checked before every transfer (fraud package)
+    enabled: true
+    daily-limit-paise: 10000000      # Rs 1,00,000 sent per 24 h: BLOCK above
+    challenge-transfers-per-hour: 6  # the 6th transfer in an hour needs the authenticator code
+    block-transfers-per-hour: 15     # the 15th is refused
+    new-recipient-challenge-paise: 200000   # Rs 2,000+ to someone never paid before: authenticator code
+    new-device-challenge-paise: 200000      # Rs 2,000+ from a device that never paid before: authenticator code
+    spike-ratio: 5.0                 # 5x the user's median transfer...
+    spike-min-paise: 100000          # ...and at least Rs 1,000
+    score-challenge: 0.5             # risk model score at or above: authenticator code
+    score-block: 0.85                # at or above: refused
+    scorer-url: ${FORTPAY_FRAUD_SCORER_URL:}   # e.g. http://fraud-model:8000 (docker-compose.yml); empty = rules only
+    scorer-timeout: 300ms
+    authenticator-min-age: 24h

@@ -1,0 +1,30 @@
+@startuml
+!pragma layout smetana
+!include common.iuml
+title Packages and who depends on whom (arrows point to what is used)
+package "dev.fortpay" {
+  package auth
+  package wallet
+  package payment
+  package ledger
+  package audit
+  package config
+  package common
+}
+auth --> ledger : creates wallet\non sign-up
+auth --> audit
+wallet --> ledger
+wallet --> auth : find recipient
+wallet --> audit
+payment --> ledger
+payment --> wallet : idempotency
+payment --> audit
+auth --> config
+payment --> config
+wallet --> config
+auth --> common
+wallet --> common
+payment --> common
+ledger --> common
+audit --> common
+@enduml

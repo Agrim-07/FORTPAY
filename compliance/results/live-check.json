@@ -1,0 +1,37 @@
+[
+  {
+    "check": "card number in a transfer note is refused",
+    "passed": true,
+    "observed": "HTTP 400 card_number_not_allowed"
+  },
+  {
+    "check": "the refusal is logged without the number",
+    "passed": true,
+    "observed": "CARD_DATA_REFUSED in the audit log, digits absent"
+  },
+  {
+    "check": "a saved card is a token, shown as brand + last 4",
+    "passed": true,
+    "observed": "HTTP 201 brand=visa last4=4242"
+  },
+  {
+    "check": "a top-up can use the saved card",
+    "passed": true,
+    "observed": "HTTP 201"
+  },
+  {
+    "check": "the export holds the customer's data",
+    "passed": true,
+    "observed": "2 transactions, 8 audit rows, 1 saved card"
+  },
+  {
+    "check": "closing with money left is refused",
+    "passed": true,
+    "observed": "HTTP 409 balance_not_zero"
+  },
+  {
+    "check": "closing ends every session and nobody can pay the closed account",
+    "passed": true,
+    "observed": "close HTTP 204, wallet then HTTP 401, payment to the old email HTTP 404"
+  }
+]

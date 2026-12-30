@@ -1,0 +1,21 @@
+@startuml
+!include common.iuml
+title PT-05 + PT-06: the public webhook endpoint under attack
+actor "Stranger\n(no account)" as S
+participant RequestSizeLimitFilter as R
+participant "RateLimitInterceptor\n(webhooks, per IP)" as I
+participant WebhookController as W
+database "audit_events" as DB
+S -> R : POST /api/webhooks/gateway (5 MB body)
+R --> S : 413 payload_too_large (nothing read)
+S -> R : POST small body, bad signature
+R -> I : under 64 KB: carry on
+alt under 120 a minute from this IP
+  I -> W : receive()
+  W -> W : HMAC over the raw body: wrong
+  W -> DB : audit WEBHOOK_SIGNATURE_INVALID
+  S <-- W : 401 invalid_signature
+else bucket empty
+  S <-- I : 429 rate_limited (no body read, no audit row)
+end
+@enduml

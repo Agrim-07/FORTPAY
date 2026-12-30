@@ -1,0 +1,37 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title FortPay on AWS as code (infra/terraform/aws): planned, scanned and tested, NOT deployed
+actor "Internet" as I
+rectangle "AWS WAF (web ACL)\n5 managed rule groups\n+ auth-per-ip rate rule" as WAF #D5F5E3
+rectangle "VPC 10.40.0.0/16, region ap-south-1, 2 availability zones" {
+  rectangle "public subnets (x2)" as PUB {
+    component "ALB\n443 HTTPS (TLS 1.2/1.3)\n80 -> 301 only" as ALB
+    component "NAT gateway\n(one per AZ)" as NAT
+  }
+  rectangle "app subnets (x2), no public IPs" as APP {
+    component "ECS Fargate task (x2)\napp :8080 (uid 10001)\n+ risk-model sidecar :8000\nread-only root fs, drop ALL" as TASK
+  }
+  rectangle "data subnets (x2), no route out of the VPC" as DATA {
+    database "RDS PostgreSQL 16\nMulti-AZ, KMS, force_ssl\nnot public" as RDS
+    database "ElastiCache Redis 7.1\n2 nodes, TLS, AUTH token\nKMS at rest" as REDIS
+  }
+}
+rectangle "Account-wide" {
+  component "KMS: data key\nKMS: logs key" as KMS
+  component "Secrets Manager\n5 app secrets + Redis token\n+ RDS-managed password" as SM
+  component "CloudTrail (all regions,\nsigned digests) + GuardDuty\nCloudWatch logs 400 days" as LOG
+  component "ECR (2 repos, immutable tags,\nscan on push)" as ECR
+}
+I --> WAF : 443
+WAF --> ALB
+ALB --> TASK : 8080, SG -> SG
+TASK --> RDS : 5432 TLS, SG -> SG
+TASK --> REDIS : 6379 TLS + AUTH, SG -> SG
+TASK --> NAT : 443 out only (gateways)
+NAT --> I
+TASK ..> SM : at start, via execution role
+TASK ..> ECR : image pull, via execution role
+SM ..> KMS : data key
+LOG ..> KMS : logs key
+@enduml

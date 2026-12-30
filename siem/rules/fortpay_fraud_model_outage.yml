@@ -1,0 +1,26 @@
+title: FortPay risk model outage (transfers checked by rules only)
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a22
+status: test
+description: >
+  3 or more transfers in 5 minutes got no risk score. FortPay keeps working on the rules alone (fail open), so payments
+  don't stop, but takeovers that only the model would catch go through. An attacker who can slow the model down gets
+  this on purpose. Restart or fix the fraud-model service.
+author: FortPay (part 5)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1562/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_fraud_score_unavailable
+  group-by:
+    - event.action
+  timespan: 5m
+  condition:
+    gte: 3
+falsepositives:
+  - A planned restart of the fraud-model service
+level: medium
+tags:
+  - attack.defense-evasion
+  - attack.t1562

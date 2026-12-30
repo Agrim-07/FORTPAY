@@ -1,0 +1,37 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 160
+skinparam ParticipantPadding 4
+title Journey 2: save a card as a gateway token, then top up with it (fake gateway, as SavedCardsTest)
+actor Customer as C
+participant "CardDataFilter" as F
+participant "CardController\n/ CardService" as CS
+participant "FakeCardTokens\n(StripeCardTokens\nwith Stripe)" as CT
+participant "SavedCardRepository\n+ SecretCipher" as R
+participant "TopUpService\n+ TopUpAdmission" as TU
+participant "PaymentGateway\n(Fake / Stripe)" as GW
+database "PostgreSQL" as DB
+== save ==
+C -> F : POST /api/cards {"paymentMethod":"pm_card_visa"}
+F -> CS : no card number (letters, not 13+ digits)
+CS -> CS : TOKEN_SHAPE pm_[A-Za-z0-9_]{3,100}: ok
+CS -> R : listFor(userId).size() < 5
+CS -> CT : describe("pm_card_visa")
+CT --> CS : CardDetails(visa, 4242, 12, 2034)\n(Stripe: GET /v1/payment_methods/{id} -> card.brand, last4, exp)
+CS -> R : insert(userId, FAKE, token, details, now)
+R -> R : id = randomUUID;\ntoken_enc = encrypt(token, "saved-card:" + id)
+R -> DB : INSERT saved_cards (CHECKs: last4 4 digits, brand a word)
+CS -> DB : audit CARD_SAVED card=<id> brand=visa last4=4242
+CS --> C : 201 {id, brand, last4, expMonth, expYear, createdAt} (no token)
+== top up with it ==
+C -> TU : POST /api/topups {"amountPaise":50000,"cardId":"<id>"} + Idempotency-Key
+TU -> TU : checkRequest (not frozen, under the cap),\nidempotency replay?, checkOpenTopUps
+TU -> CS : admission.cardToken -> tokenFor(userId, cardId)
+CS -> R : tokenFor(userId, cardId, provider)
+R -> DB : SELECT token_enc WHERE id AND user_id AND provider
+R --> CS : decrypt(stored, "saved-card:" + cardId)\n(another customer: no row -> 404 card_not_found)
+TU -> GW : createOrder(OrderRequest(topUpId, 50000, gatewayKey, cardToken))
+GW --> TU : order id (Stripe: payment_method=<token>, confirm=true)
+TU -> DB : INSERT payment_intents + TOPUP_CREATED (one transaction)
+TU --> C : 201 PaymentIntent (status CREATED; the signed webhook credits later)
+@enduml

@@ -1,0 +1,81 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 7: the assistant package (Strategy for the model and the guardrails; records for the conversation)
+package assistant #F4FFF4 {
+  interface LanguageModel #D5F5E3 {
+    +next(conversation, tools) : ModelTurn
+  }
+  interface Guardrails #D5F5E3 {
+    +ensureWithinRate(userId)
+    +inputRefusal(question) : Optional<String>
+    +toolRefusal(call, question, callsSoFar) : Optional<String>
+    +presentToolResult(toolName, result) : String
+    +checkAnswer(answer) : OutputGuard.Checked
+  }
+  class AssistantService #D5F5E3 {
+    ~REFUSED_INPUT, NO_ANSWER
+    +ask(userId, ip, question) : AssistantReply
+    -converse(context) : String
+    -draftsSince(userId, started) : List<Draft>
+  }
+  class AssistantController <<@RestController>> #D5F5E3 {
+    +chat() +pending() +confirm() +cancel()
+  }
+  class AssistantConfig <<@Configuration>> #D5F5E3 {
+    @ConditionalOnProperty(enabled=true)
+    +assistantModel() +assistantToolbox()
+    +assistantGuardrails() +assistantService()
+  }
+  class ActiveGuardrails #D5F5E3
+  class Toolbox #D5F5E3 {
+    -tools : Map<String, AssistantTool>
+    +specs() : List<ToolSpec>
+    +run(call, context) : String
+  }
+  class "ChatMessage" as CM <<record>> #D5F5E3 {
+    role : SYSTEM | USER | ASSISTANT | TOOL
+    content, toolCall
+  }
+  class "ToolCall" as TC <<record>> #D5F5E3 {
+    name, arguments : Map
+    +text(key)
+  }
+  class "ToolSpec" as TSp <<record>> #D5F5E3 {
+    name, description, parameters
+  }
+  class "ModelTurn" as MT <<record>> #D5F5E3 {
+    text XOR toolCall
+    +wantsTool()
+  }
+}
+package "assistant.model" #F4FFF4 {
+  class WorstCaseModel #D5F5E3 {
+    obeys CALL, SAY:, leak phrases
+    (after NFKC + invisible chars)
+  }
+  class OllamaModel #D5F5E3 {
+    POST /api/chat, temperature 0
+  }
+}
+package "assistant.lab" {
+  class NoGuardrails {
+    only LOOP_LIMIT = 10
+  }
+}
+AssistantController --> AssistantService
+AssistantService --> LanguageModel
+AssistantService --> Guardrails
+AssistantService --> Toolbox
+AssistantService ..> CM : builds the conversation
+LanguageModel ..> MT : returns
+MT --> TC
+Toolbox ..> TSp
+WorstCaseModel ..|> LanguageModel
+OllamaModel ..|> LanguageModel
+ActiveGuardrails ..|> Guardrails
+NoGuardrails ..|> Guardrails
+AssistantConfig ..> AssistantService : creates
+AssistantConfig ..> ActiveGuardrails : guardrails=true
+AssistantConfig ..> NoGuardrails : guardrails=false (lab)
+@enduml

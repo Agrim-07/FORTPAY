@@ -1,0 +1,29 @@
+title: FortPay impossible travel (one account, two countries within 2 hours)
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a06
+status: test
+description: >
+  The same account logged in from 2 or more countries within 2 hours. Nobody flies Mumbai to Frankfurt that fast, so
+  either the account is shared or someone else has it (a stolen login code or session). Playbook PB-01.
+  Sigma correlation rules can count distinct values but can't compute speed; the alerter adds the distance between
+  the first two cities to the alert so a human can judge.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1078/
+correlation:
+  type: value_count
+  rules:
+    - fortpay_login_succeeded
+  group-by:
+    - user.id
+  timespan: 2h
+  condition:
+    field: source.geo.country_iso_code
+    gte: 2
+falsepositives:
+  - A user switching a VPN on and off
+  - A user travelling on a short cross-border flight (Delhi to Kathmandu is under 2 hours)
+level: high
+tags:
+  - attack.initial-access
+  - attack.t1078

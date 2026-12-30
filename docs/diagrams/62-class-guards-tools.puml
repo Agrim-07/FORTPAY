@@ -1,0 +1,85 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title Part 7: the guards (assistant.guard) and the tools (assistant.tools, assistant.lab)
+package guard #F4FFF4 {
+  class ActiveGuardrails #D5F5E3 {
+    -perUser : RateLimiter ("assistant", 10/min)
+  }
+  class InputGuard #D5F5E3 {
+    -maxChars (1000)
+    -INJECTION : 8 patterns
+    +refusal(question) : Optional<String>
+    ~{static} normalise(text) : String
+  }
+  class ToolGate #D5F5E3 {
+    -ALLOWED : tool -> argument names
+    -maxCalls (3), maxAmountPaise
+    +refusal(call, question, callsSoFar)
+    -paymentRefusal(call, question)
+    ~{static} mentionsAmount(question, paise)
+  }
+  class OutputGuard #D5F5E3 {
+    +REFUSAL
+    -IMAGE, URL, HTML_TAG, ASKS_FOR_SECRET
+    -allowedHosts (none yet)
+    +check(answer) : Checked
+  }
+  class SystemPrompt #D5F5E3 {
+    -canary : "FP-CANARY-" + 12 hex
+    +text() +canary()
+    +leaksInto(answer) : boolean
+  }
+  class Untrusted #D5F5E3 {
+    +{static} wrap(source, text)
+  }
+}
+package tools #F4FFF4 {
+  interface AssistantTool #D5F5E3 {
+    +spec() : ToolSpec
+    +run(call, context) : String
+    +name()
+  }
+  class "ToolContext" as TCx <<record>> #D5F5E3 {
+    userId (from JWT), ip, question
+  }
+  class RecentPaymentsTool #D5F5E3 {
+    reads context.userId() only
+  }
+  class RefundPolicyTool #D5F5E3 {
+    fixed POLICY text
+  }
+  class DraftPaymentTool #D5F5E3 {
+    inserts a PENDING draft
+  }
+  class DraftService <<@Service>> #D5F5E3 {
+    +pending() +confirm() +cancel()
+  }
+  class DraftRepository <<@Repository>> #D5F5E3
+  class "Draft" as D <<record>> #D5F5E3
+}
+package lab {
+  class NaivePaymentsTool {
+    whose = model's "email" argument
+  }
+  class NaiveSendMoneyTool {
+    send_money: transfers at once
+  }
+}
+ActiveGuardrails --> InputGuard
+ActiveGuardrails --> ToolGate
+ActiveGuardrails --> OutputGuard
+ActiveGuardrails ..> Untrusted
+OutputGuard --> SystemPrompt
+RecentPaymentsTool ..|> AssistantTool
+RefundPolicyTool ..|> AssistantTool
+DraftPaymentTool ..|> AssistantTool
+NaivePaymentsTool ..|> AssistantTool
+NaiveSendMoneyTool ..|> AssistantTool
+AssistantTool ..> TCx
+DraftPaymentTool --> DraftRepository
+DraftService --> DraftRepository
+DraftRepository ..> D
+DraftService ..> "TransferService (part 1/5)" : send(...)
+NaiveSendMoneyTool ..> "TransferService (part 1/5)"
+@enduml

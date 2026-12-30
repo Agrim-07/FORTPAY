@@ -1,0 +1,68 @@
+@startuml
+!pragma layout smetana
+!include common.iuml
+title wallet, payment and ledger packages: classes
+hide empty members
+class WalletController
+class TopUpController
+class WebhookController
+class DevGatewaySimulator <<dev only>>
+class TransferService {
+  +send()
+}
+class RefundService {
+  +refund()
+}
+class WalletQueries {
+  +view()
+  ~walletOf()
+}
+class IdempotencyService {
+  +run(userId, key, request, type, action)
+}
+class TopUpService {
+  +create()
+  +get()
+}
+class WebhookService {
+  +apply(event) : WebhookOutcome
+}
+class WebhookSignature {
+  +sign()
+  +isValid()
+}
+class PaymentIntentRepository
+class LedgerService {
+  +post(EntryRequest) : PostedEntry
+}
+class LedgerRepository
+class LedgerAuditor {
+  +findProblems()
+}
+class EntryRequest <<record>>
+class PostedEntry <<record>>
+enum AccountKind
+enum EntryKind
+WalletController --> TransferService
+WalletController --> RefundService
+WalletController --> WalletQueries
+TopUpController --> TopUpService
+WebhookController --> WebhookSignature
+WebhookController --> WebhookService
+DevGatewaySimulator --> WebhookController
+TransferService --> IdempotencyService
+RefundService --> IdempotencyService
+TopUpService --> IdempotencyService
+TransferService --> LedgerService
+RefundService --> LedgerService
+WebhookService --> LedgerService
+TopUpService --> PaymentIntentRepository
+WebhookService --> PaymentIntentRepository
+LedgerService --> LedgerRepository
+LedgerService ..> EntryRequest
+LedgerService ..> PostedEntry
+EntryRequest --> EntryKind
+LedgerRepository ..> AccountKind
+WalletQueries --> LedgerRepository
+LedgerAuditor ..> LedgerRepository : same tables
+@enduml

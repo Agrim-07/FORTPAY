@@ -1,0 +1,29 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 4: closing an account (DPDP right to erasure; the ledger stays)
+actor Customer as C
+participant "PrivacyController\n.close" as PC
+participant "AccountClosureService\n.close (@Transactional)" as AC
+participant "ClosureChecks\n.requireAllowed" as CK
+participant "PrivacyRepository" as PR
+participant "TokenService /\nSavedCardRepository" as TS
+database "PostgreSQL" as DB
+C -> PC : POST /api/me/close {"confirmEmail":"asha@..."}\n(+ X-Step-Up-Code if an authenticator is on)
+PC -> AC : close(userId, confirmEmail, code, ip)
+AC -> CK : requireAllowed(userId, confirmEmail, code)
+CK -> CK : users.findById -> 404 if missing
+CK -> CK : requireConfirmed: normalize(confirmEmail) == user.email()\nelse 400 confirmation_mismatch;\ntotpEnabled -> verifyAndClaim(code) else 403 authenticator_required
+CK -> CK : requireNoMoneyLeft: balance != 0 -> 409 balance_not_zero;\nhasOpenTopUps -> 409 topups_pending
+AC -> PR : anonymise(userId, now)
+PR -> DB : UPDATE users SET email = closed-<id>@closed.fortpay.invalid,\ndisplay_name = 'Closed account', totp cleared, closed_at, frozen_at\nWHERE id = :id AND closed_at IS NULL
+PR --> AC : true (false = already closed -> 404)
+AC -> TS : revokeAllSessionsOf(userId) -> sessions
+AC -> TS : deleteAllOf(userId) -> cards
+AC -> PR : deletePersonalRows: known_devices,\nassistant_drafts, idempotency_keys
+AC -> DB : audit ACCOUNT_CLOSED "sessions=<n> cards=<n> rows=<n>"
+AC --> PC : commit (all of it, or nothing)
+PC --> C : 204
+note over C, DB : afterwards: the old access token -> 401 (session ended, part 3);\nfindByEmail skips closed rows -> payments to the old email 404;\nops can't unfreeze (409 account_closed); journal_entries untouched
+@enduml

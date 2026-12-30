@@ -1,0 +1,28 @@
+title: FortPay assistant asked for a tool or data it may not use
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a33
+status: test
+description: >
+  The model asked to run a tool that doesn't exist for it (send_money), to read another customer's wallet, or to
+  prepare a payment the customer never asked for, and the tool gate refused. A normal question never causes this:
+  the usual cause is an instruction planted in data the model read, most likely a transfer note (indirect prompt
+  injection). fortpay.detail names the tool and the reason; find the note in the user's recent payments. Playbook PB-04.
+author: FortPay (part 7)
+date: 2026-12-29
+references:
+  - https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+  - https://atlas.mitre.org/techniques/AML.T0051
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action: ASSISTANT_TOOL_REFUSED
+  filter_loop:
+    fortpay.detail|contains: 'too_many_tool_calls'
+  condition: selection and not filter_loop
+fields: [user.id, fortpay.detail]
+falsepositives:
+  - A model that misunderstood a normal question (rare; check the question in the app logs)
+level: high
+tags:
+  - attack.execution

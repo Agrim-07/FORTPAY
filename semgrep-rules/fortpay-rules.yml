@@ -1,0 +1,105 @@
+# ======================================================================================
+# FortPay's own Semgrep rules (Module 3, SAST). Public rule packs catch general mistakes; these catch the
+# mistakes that matter most in THIS codebase, so a future change can't quietly undo a part-1/part-2 defence.
+# Each rule has examples that must / must not match in fortpay-rules.java (run: semgrep --test semgrep-rules/).
+# Suppress a finding only with a comment that says why:   // nosemgrep: <rule-id> - <reason>
+# ======================================================================================
+rules:
+  - id: fortpay-secret-compared-with-equals
+    severity: ERROR
+    paths:
+      exclude: ["src/test/"]   # production code only: tests may compare known codes or use fixed-seed randomness
+    message: >-
+      '$A.equals(...)' compares a secret value (signature, MAC, token, code) and stops at the first different
+      character, so response timing leaks how much of a guess was right. Use Crypto.constantTimeEquals(a, b).
+    languages: [java]
+    metadata:
+      cwe: "CWE-208: Observable Timing Discrepancy"
+    patterns:
+      - pattern-either:
+          - pattern: $A.equals($B)
+          - pattern: java.util.Objects.equals($A, $B)
+      # names like signature, refreshToken, expectedMac, codeHmac (camelCase-aware, so "fromAccountId" is not "mac")
+      - metavariable-regex:
+          metavariable: $A
+          regex: ^(signature|hmac|mac|token|secret|otp|code)$|^[a-z]\w*(Signature|Hmac|Mac|Token|Secret|Otp|Code)$
+      - pattern-not-inside: |
+          class $T { ... boolean equals(Object $O) { ... } ... }
+
+  - id: fortpay-sql-built-from-variables
+    severity: ERROR
+    message: >-
+      SQL text built with '+' from a value that is not a compile-time constant is how SQL injection starts.
+      Keep the SQL constant and pass values with .param(...).
+    languages: [java]
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $JDBC.sql($X + $Y)
+          - pattern: $JDBC.sql(String.format(...))
+          - pattern: $JDBC.sql($S.formatted(...))
+      - pattern-not: $JDBC.sql("..." + "...")
+
+  - id: fortpay-insecure-random
+    severity: ERROR
+    paths:
+      exclude: ["src/test/"]   # production code only: tests may compare known codes or use fixed-seed randomness
+    message: >-
+      java.util.Random and Math.random() are predictable. Codes, tokens and keys must come from SecureRandom
+      (see Crypto.randomInt / Crypto.randomToken).
+    languages: [java]
+    metadata:
+      cwe: "CWE-338: Use of Cryptographically Weak PRNG"
+    pattern-either:
+      - pattern: new java.util.Random(...)
+      - pattern: Math.random()
+      - pattern: java.util.concurrent.ThreadLocalRandom.current()
+
+  - id: fortpay-login-code-logged
+    severity: ERROR
+    paths:
+      exclude: ["src/test/"]   # production code only: tests may compare known codes or use fixed-seed randomness
+    message: >-
+      A variable that looks like a login code or secret is passed to a logger. Logs are read by many people and
+      kept for months; a live code in a log is a live key. Log a masked email or an event name instead.
+    languages: [java]
+    metadata:
+      cwe: "CWE-532: Insertion of Sensitive Information into Log File"
+    patterns:
+      - pattern-either:
+          - pattern: $LOG.$LEVEL(..., $SECRET, ...)
+      - metavariable-regex:
+          metavariable: $LEVEL
+          regex: ^(trace|debug|info|warn|error)$
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: (?i)^(code|otp|otpCode|password|secret|keySecret|secretKey|webhookSecret|refreshToken|accessToken)$
+
+  - id: fortpay-live-gateway-key
+    severity: ERROR
+    message: >-
+      This looks like a LIVE payment-gateway key. FortPay only ever uses test-mode keys, and real keys belong in
+      environment variables, never in the repository.
+    languages: [generic]
+    pattern-regex: (rzp_live_[A-Za-z0-9]{6,}|sk_live_[A-Za-z0-9]{6,}|rk_live_[A-Za-z0-9]{6,})
+
+  - id: fortpay-webhook-endpoint-without-signature-check
+    severity: WARNING
+    message: >-
+      A @PostMapping under /api/webhooks/ must check the gateway's signature (isAuthentic / isValid) before it
+      parses or uses the body.
+    languages: [java]
+    patterns:
+      - pattern: |
+          @PostMapping("$PATH")
+          $RET $METHOD(...) { ... }
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: ^/api/webhooks/
+      - pattern-not: |
+          @PostMapping("$PATH")
+          $RET $METHOD(...) { ... if (<... $W.isAuthentic(...) ...>) { ... } ... }
+      - pattern-not: |
+          @PostMapping("$PATH")
+          $RET $METHOD(...) { ... if (<... $W.isValid(...) ...>) { ... } ... }

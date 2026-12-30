@@ -1,0 +1,20 @@
+@startuml
+!include common.iuml
+title PT-02: logout now ends the access token too
+actor User as U
+actor "Thief with a copy\nof the access token" as X
+participant AuthService as A
+participant TokenService as T
+participant "JwtDecoder +\nSessionStillActiveValidator" as V
+database "refresh_tokens" as DB
+U -> A : POST /api/auth/logout {refreshToken}
+A -> T : revokeFamilyOf(token)
+T -> DB : UPDATE refresh_tokens SET revoked_at = now\nWHERE family_id = F
+U <-- A : 204
+X -> V : GET /api/wallet  Bearer (sid = F)
+V -> V : signature, expiry, issuer: OK
+V -> DB : EXISTS revoked row with family_id = F ?
+DB --> V : true
+X <-- V : 401 invalid_token "This session has ended"
+note over X, V : Before part 3 the thief got 200 for up to 10 minutes.
+@enduml

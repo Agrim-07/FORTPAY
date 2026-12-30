@@ -1,0 +1,46 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title V7__compliance.sql: what changed in the database
+hide circle
+entity "users (changed)" as users {
+  *id : UUID <<PK>>
+  --
+  email, display_name, role ...
+  totp_secret_enc, totp_enabled ...
+  frozen_at, frozen_reason (part 4)
+  **closed_at : TIMESTAMPTZ (new)**
+}
+entity "saved_cards (new)" as cards #D5F5E3 {
+  *id : UUID <<PK>>
+  --
+  *user_id : UUID <<FK users>>
+  *provider : VARCHAR(20)
+  *token_enc : TEXT (AES-GCM)
+  *brand : VARCHAR(20) CHECK ^[a-z_]{2,20}$
+  *last4 : CHAR(4) CHECK ^[0-9]{4}$
+  *exp_month : SMALLINT CHECK 1..12
+  *exp_year : SMALLINT CHECK 2000..2100
+  *created_at : TIMESTAMPTZ
+}
+entity "audit_events (trigger replaced)" as audit {
+  at, event, user_id, ip, detail
+  --
+  BEFORE UPDATE OR DELETE:
+  audit_retention_only()
+  DELETE allowed only if at < now() - 400 days
+  UPDATE never
+}
+entity "journal_entries, postings\n(part 1, unchanged)" as ledger {
+  append-only by trigger
+  never deleted (PMLA)
+}
+note bottom of audit
+  New indexes for retention:
+  idx_audit_at, idx_otp_expires,
+  idx_idempotency_created, idx_saved_cards_user
+end note
+users ||--o{ cards : "0 to 5 (CardService)"
+users ||--o{ audit
+users ||--o{ ledger : "row kept after closing"
+@enduml

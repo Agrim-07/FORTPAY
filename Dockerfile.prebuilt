@@ -1,0 +1,16 @@
+# ======================================================================================
+# Dockerfile.prebuilt: the same runtime image as Dockerfile's second stage, but it uses a jar you built
+# OUTSIDE Docker (mvn -DskipTests package). For networks where Maven can't download inside Docker.
+# Use it with:  docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up --build
+# ======================================================================================
+FROM eclipse-temurin:21-jre-alpine
+RUN apk upgrade --no-cache                                 # same CVE fix as Dockerfile (ISSUE-008)
+RUN addgroup -S -g 10001 fortpay && adduser -S -u 10001 fortpay -G fortpay   # never run as root; fixed id (part 6: ECS runs it as 10001)
+WORKDIR /app
+# part 4: the JSON audit log (logs/audit.json) is written here; a Docker volume mounted on /app/logs keeps this owner
+RUN mkdir -p /app/logs && chown fortpay:fortpay /app/logs
+COPY target/fortpay-0.8.0.jar app.jar
+USER fortpay
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=3s --retries=10 CMD wget -qO- http://localhost:8080/actuator/health || exit 1
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

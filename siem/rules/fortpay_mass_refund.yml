@@ -1,0 +1,26 @@
+title: FortPay mass refund from one account
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a12
+status: test
+description: >
+  One account sent 5 or more refunds within 10 minutes. Refunds move money out of a receiver's wallet back to
+  senders; a burst can mean a taken-over merchant account sending money to accounts the attacker controls, or a
+  script abusing the refund endpoint. Playbook PB-03.
+author: FortPay (part 4)
+date: 2026-12-29
+references:
+  - https://attack.mitre.org/techniques/T1657/
+correlation:
+  type: event_count
+  rules:
+    - fortpay_refund_sent
+  group-by:
+    - user.id
+  timespan: 10m
+  condition:
+    gte: 5
+falsepositives:
+  - A merchant refunding a cancelled event or batch of orders (check with the merchant first)
+level: high
+tags:
+  - attack.impact
+  - attack.t1657

@@ -1,0 +1,23 @@
+title: FortPay frozen account still being used
+id: 7c1a2f40-5b1e-4d7a-9a51-0c2e6f1d4a16
+status: test
+description: >
+  Someone completed a login code or tried to move money on an account that a responder froze. During an open
+  incident this tells the responder the attacker still has the inbox (login) or a token (money). Playbook PB-01 step 2 (contain), point 3.
+author: FortPay (part 4)
+date: 2026-12-29
+logsource:
+  product: fortpay
+  service: audit
+detection:
+  selection:
+    event.action:
+      - LOGIN_BLOCKED_FROZEN
+      - MONEY_BLOCKED_FROZEN
+  condition: selection
+falsepositives:
+  - The real owner trying to log in before support has called them back
+level: medium
+tags:
+  - attack.initial-access
+  - attack.t1078

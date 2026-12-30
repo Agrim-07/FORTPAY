@@ -1,0 +1,19 @@
+@startuml
+!include common.iuml
+skinparam maxMessageSize 170
+skinparam ParticipantPadding 4
+title Journey 4: a client forges X-Forwarded-For to dodge the per-IP limit: the edge replaces it
+actor "Attacker\nreal IP 172.18.0.1\n(Docker gateway, locally)" as C
+participant "edge (nginx)\nproxy_backend.conf.template" as E
+participant "Tomcat RemoteIpValve\n(forward-headers-strategy:\nnative)" as V
+participant "ClientIp.of\n-> getRemoteAddr()" as IP
+participant "RateLimitPolicy\n.keyOf / AuditLog" as RL
+C -> E : POST /api/auth/register\nX-Forwarded-For: 198.51.100.10 (forged: "Frankfurt")
+E -> E : proxy_set_header X-Forwarded-For $remote_addr\n(REPLACE, not $proxy_add_x_forwarded_for = append)
+E -> V : X-Forwarded-For: 172.18.0.1\nX-Forwarded-Proto: https
+V -> V : sender (the edge) is on a private network:\ntrusted proxy, so read X-Forwarded-For
+V -> IP : remoteAddr := 172.18.0.1, scheme := https
+IP --> RL : "172.18.0.1"
+RL -> RL : bucket "ip:172.18.0.1";\naudit_events.ip = 172.18.0.1
+note over E, RL : With the image's default (APPEND), the header would be "198.51.100.10, 172.18.0.1". The valve reads it\nright to left and skips addresses it trusts as proxies (private ranges). Locally the real client 172.18.0.1 is itself\nprivate, so it would be skipped and the forged 198.51.100.10 would win. Replacing at the first hop removes the question.\nMeasured: spoofed 198.51.100.10, audit log 172.18.0.1 (edge/results/transport.json). The app's port is not published.
+@enduml

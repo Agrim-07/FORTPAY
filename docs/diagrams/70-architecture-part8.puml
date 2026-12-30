@@ -1,0 +1,36 @@
+@startuml
+!include common.iuml
+!pragma layout smetana
+title FortPay after part 8: compliance (new in green). Card numbers stay at the gateway; FortPay keeps tokens.
+actor "Customer\n(app or browser)" as C
+cloud "Gateway (Stripe / Razorpay)\ncard form + card storage\n(PCI DSS Level 1)" as GW
+node "FortPay app (Spring Boot)" {
+  component "RequestSizeLimitFilter\n(part 3, 64 KB)" as RS
+  component "CardDataFilter\nrefuses card numbers in\nbody or query (400)" as CDF #D5F5E3
+  component "Spring Security + controllers\n(parts 1 to 7)" as SEC
+  component "CardController /api/cards\nCardService" as CC #D5F5E3
+  component "CardTokens (Strategy)\nStripeCardTokens | FakeCardTokens\n| NoCardTokens (Razorpay)" as CT #D5F5E3
+  component "TopUpService + TopUpAdmission\n(optional cardId, part 8)" as TU
+  component "PrivacyController /api/me\nDataExportService\nAccountClosureService + ClosureChecks" as PR #D5F5E3
+  component "RetentionJob (cron 02:30)\nRetentionService (8 rules)" as RJ #D5F5E3
+  component "AuditLog\n(masks card-like numbers)" as AU
+}
+database "PostgreSQL 16\nV7: saved_cards, users.closed_at,\naudit trigger: DELETE only > 400 days" as DB #D5F5E3
+component "SIEM (part 4)\n+ fortpay_card_data_refused\nPB-05" as SIEM #D5F5E3
+C --> GW : card number (gateway's own page)
+GW --> C : token pm_...
+C --> RS : HTTPS via edge (part 6)
+RS --> CDF
+CDF --> SEC : no card number found
+SEC --> CC
+SEC --> TU
+SEC --> PR
+CC --> CT
+CT --> GW : GET /v1/payment_methods/{id}
+TU --> GW : PaymentIntent payment_method + confirm
+CC --> DB : token AES-GCM, brand, last 4, expiry
+PR --> DB : export / anonymise + delete
+RJ --> DB : one DELETE per rule
+CDF ..> AU : CARD_DATA_REFUSED (log only)
+AU ..> SIEM : logs/audit.json
+@enduml
