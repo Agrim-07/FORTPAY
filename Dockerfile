@@ -3,7 +3,7 @@
 # Stage 1 has Maven + the full JDK to compile; stage 2 has only a JRE and the jar, so the
 # final image is smaller and carries no build tools an attacker could use.
 # ======================================================================================
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline          # cached layer: re-runs only when pom.xml changes
