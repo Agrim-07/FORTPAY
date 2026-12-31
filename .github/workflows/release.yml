@@ -28,7 +28,7 @@ jobs:
       packages: write    # push the image to ghcr.io
       id-token: write    # get the OIDC identity token that keyless cosign signing needs
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-java@v4
