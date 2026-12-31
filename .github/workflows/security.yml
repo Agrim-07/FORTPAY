@@ -48,7 +48,7 @@ jobs:
           --sarif --output semgrep.sarif
       - name: Upload findings to code scanning
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -96,7 +96,7 @@ jobs:
           --format sarif --output /src/trivy-sbom.sarif
       - name: Upload findings to code scanning
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-sbom.sarif
           category: trivy-sbom
