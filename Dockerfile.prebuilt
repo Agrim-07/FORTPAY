@@ -3,7 +3,7 @@
 # OUTSIDE Docker (mvn -DskipTests package). For networks where Maven can't download inside Docker.
 # Use it with:  docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up --build
 # ======================================================================================
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN apk upgrade --no-cache                                 # same CVE fix as Dockerfile (ISSUE-008)
 RUN addgroup -S -g 10001 fortpay && adduser -S -u 10001 fortpay -G fortpay   # never run as root; fixed id (part 6: ECS runs it as 10001)
 WORKDIR /app
